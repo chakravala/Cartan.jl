@@ -19,6 +19,29 @@ export affinemanifold, isfull
 
 resize_lastdim!(x::Vector,i) = resize!(x,i)
 
+"""
+    resample(m,i...)
+
+Resamples a ranged `ProductSpace` or related objects.
+"""
+resample(m::OneTo,i::Int) = LinRange(1,m.stop,i)
+resample(m::UnitRange,i::Int) = LinRange(m.start,m.stop,i)
+resample(m::StepRange,i::Int) = LinRange(m.start,m.stop,i)
+resample(m::LinRange,i::Int) = LinRange(m.start,m.stop,i)
+resample(m::StepRangeLen,i::Int) = Base.range_start_step_length(m[1],(step(m)*(m.len-1))/(i-1),i)
+resample(m::AbstractRange) = m
+resample(m::AbstractRange,i::NTuple{1,Int}) = resample(m,i...)
+resample(m::AbstractArray{T,0},::Tuple{}=size(m)) where T = m
+#resample(m::ProductSpace,i::NTuple=size(m)) = ProductSpace(resample.(split(m),i))
+resample(m::AbstractVector{<:Real},i::Tuple{Int}) = resample(m,i...)
+resample(m::AbstractVector{<:Real},i::Int=length(m)) = LinRange(m[1],m[end],i)
+
+resample(m,i::Int...) = resample(m,i)
+resample(m::ProductTopology{1},i::NTuple{1}=size(m)) = ProductTopology(@inbounds resize(m.v[1],i[1]))
+@generated function resample(m::ProductTopology{N},i::NTuple{N}=size(m)) where N
+    Expr(:call,:ProductTopology,Expr(:call,:Values,[:(@inbounds resize(m.v[$j],i[$j])) for j ∈ countvalues(1,N)]...))
+end
+
 # ProductSpace
 
 affinemanifold(N::Int) = Submanifold(N+2)(list(2,N+1)...)
@@ -117,6 +140,7 @@ ProductSpace{V}(a::AbstractVector{<:Real}...) where V = ProductSpace{V}(Values(a
 widths(t::AbstractVector) = t[end]-t[1]
 widths(t::ProductSpace) = widths.(t.v)
 
+base(t::ProductSpace) = t
 remove(t::ProductSpace{V,T,2} where {V,T},::Val{1}) = (@inbounds t.v[2])
 remove(t::ProductSpace{V,T,2} where {V,T},::Val{2}) = (@inbounds t.v[1])
 @generated remove(t::ProductSpace{V,T,N} where {V,T},::Val{J}) where {N,J} = :(ProductSpace(t.v[$(Values([i for i ∈ 1:N if i≠J]...))]))
@@ -179,8 +203,6 @@ colon_permutation(args...) = vcat(iscolon.(Values(args),Cartan.list(1,length(arg
         :(ProductSpace(m.v[$perm]))
     end
 end
-
-import MeshTopology: resample
 
 resample(m::ProductSpace,i::NTuple=size(m)) = ProductSpace(resample.(split(m),i))
 
@@ -369,13 +391,18 @@ metrictype(::Type{<:Coordinate{P,G} where P}) where G = G
 Base.getindex(s::Coordinate,i::Int...) = getindex(s.v.first,i...)
 Base.getindex(s::Coordinate,i::Integer...) = getindex(s.v.first,i...)
 
-graph(s::LocalFiber{<:AbstractReal,<:AbstractReal}) = Chain(Real(base(s)),Real(fiber(s)))
-graph(s::LocalFiber{<:AbstractReal,<:Chain}) = Chain(Real(base(s)),value(fiber(s))...)
-graph(s::LocalFiber{<:Chain,<:AbstractReal}) = Chain(value(base(s))...,Real(fiber(s)))
-graph(s::LocalFiber{<:Coordinate{<:AbstractReal},<:AbstractReal}) = Chain(Real(basepoint(s)),Real(fiber(s)))
-graph(s::LocalFiber{<:Coordinate{<:AbstractReal},<:Chain}) = Chain(Real(basepoint(s)),value(fiber(s))...)
-graph(s::LocalFiber{<:Coordinate{<:Chain},<:AbstractReal}) = Chain(value(basepoint(s))...,Real(fiber(s)))
-graph(s::LocalFiber{<:Coordinate{<:Chain},<:Chain}) = Chain(value(basepoint(s))...,value(fiber(s))...)
+graph(s::LocalFiber) = graph(base(s),fiber(s))
+graph(s::LocalFiber{<:Coordinate}) = graph(basepoint(s),fiber(s))
+graph(m,s::LocalFiber) = graph(m,fiber(s))
+graph(m::LocalFiber,s::LocalFiber) = graph(fiber(m),fiber(s))
+graph(m::LocalFiber,s) = graph(fiber(m),s)
+graph(m::AbstractReal,s::AbstractReal) = Chain(Real(m),Real(s))
+graph(m::AbstractReal,s::Chain) = Chain(Real(m),value(s)...)
+graph(m::Chain,s::AbstractReal) = Chain(value(m)...,Real(s))
+graph(m::Coordinate{<:AbstractReal},s::AbstractReal) = Chain(Real(point(m)),Real(s))
+graph(m::Coordinate{<:AbstractReal},s::Chain) = Chain(Real(point(m)),value(s)...)
+graph(m::Coordinate{<:Chain},s::AbstractReal) = Chain(value(point(m))...,Real(s))
+graph(m::Coordinate{<:Chain},s::Chain) = Chain(value(point(m))...,value(s)...)
 
 export Positions, Interval, RealSpace, ComplexSpace
 const Positions{P<:Chain,G} = AbstractVector{<:Coordinate{P,G}}
@@ -461,6 +488,9 @@ Base.:<(a::LocalTensor{R},b::LocalTensor{R}) where R = Base.:>(b,a)
 Base.:<(a::Number,b::LocalTensor) = Base.:>(b,a)
 Base.:<(a::LocalTensor,b::Number) = Base.:>(b,a)
 Base.log(s::LocalTensor) = LocalTensor(base(s), Grassmann.log_metric(fiber(s),metricextensor(s)))
+for fun ∈ (:inv,:exp,:exp2,:exp10,:log2,:log10,:sinh,:cosh,:abs,:sqrt,:cbrt,:cos,:sin,:tan,:cot,:sec,:csc,:asec,:acsc,:sech,:csch,:acsch,:asech,:tanh,:coth,:asinh,:acosh,:atanh,:acoth,:asin,:acos,:atan,:acot,:sinc,:cosc,:cis,:abs2)
+    @eval Base.$fun(s::Coordinate) = LocalTensor(s, $fun(base(s),metricextensor(s)))
+end
 for fun ∈ (:inv,:exp,:exp2,:exp10,:log2,:log10,:sinh,:cosh,:abs,:sqrt,:cbrt,:cos,:sin,:tan,:cot,:sec,:csc,:asec,:acsc,:sech,:csch,:acsch,:asech,:tanh,:coth,:asinh,:acosh,:atanh,:acoth,:asin,:acos,:atan,:acot,:sinc,:cosc,:cis,:abs2)
     @eval Base.$fun(s::LocalTensor) = LocalTensor(base(s), $fun(fiber(s),metricextensor(s)))
 end

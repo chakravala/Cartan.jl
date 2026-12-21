@@ -165,13 +165,13 @@ import MeshTopology: vertices, pointset, antiadjacency, adjacency
 #antiadjacency(t,cols=reducedcolumns(t),n=nodes(t)) = (A = sparse(t,cols,n); A-transpose(A))
 #adjacency(t,cols=reducedcolumns(t),n=nodes(t)) = (A = sparse(t,cols,n); A+transpose(A))
 SparseArrays.sparse(t::FrameBundle,cols=reducedcolumns(t),np::Int=nodes(t)) = sparse(immersion(t),cols,np)
-#=function SparseArrays.sparse(t::SimplexTopology,cols::Values{N}=reducedcolumns(t),np::Int=nodes(t)) where N
+function SparseArrays.sparse(t::SimplexTopology,cols::Values{N}=reducedcolumns(t),np::Int=nodes(t)) where N
     A = spzeros(Int,np,np)
     for c ∈ Grassmann.combo(N,2)
         A += @inbounds sparse(cols[c[1]],cols[c[2]],1,np,np)
     end
     return A
-end=#
+end
 
 import MeshTopology: edges, edgetopology, facetsinterior, facets, faces
 
@@ -288,6 +288,7 @@ function faces(t::SimplexTopology{M},h,::Val{N},g=identity) where {N,M}
     return SimplexTopology(0,out,refnodes(t)),bnd
 end=#
 
+boundarycomponents(t::ElementBundle) = t(∂(immersion(t)))
 #∂(t::Values{N,<:Tuple}) where N = ∂.(t)
 #∂(t::Values{N,<:Vector}) where N = ∂.(t)
 Grassmann.∂(t::Tuple{<:ElementBundle,Vector{Int}}) = ∂(t[1],t[2])

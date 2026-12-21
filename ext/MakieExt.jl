@@ -57,10 +57,25 @@ function Cartan.graylines!(x,f::TensorField,lw::Int=3;args...)
     Makie.lines!(x,f;color=:black,linestyle=:dash,args...)
 end
 
+for (mod,funlist) ∈ ((:Cartan,()),
+        (:Makie,(:lines,)))
+    for fun ∈ funlist
+        @eval begin
+        end
+    end
+end
+
+Makie.lines(t::TensorField{B,F,2} where {B,F};args...) = Makie.lines(Variation(t);args...)
+Makie.lines!(t::TensorField{B,F,2} where {B,F};args...) = Makie.lines!(Variation(t);args...)
+Makie.lines(t::TensorField{B,F,2} where {B,F},f;args...) = Makie.lines(Variation(t),f;args...)
+Makie.lines!(t::TensorField{B,F,2} where {B,F},f;args...) = Makie.lines!(Variation(t),f;args...)
+
 for (mod,funlist) ∈ ((:Cartan,(:linegraph,:scaledarrows,:planes,:scaledplanes,:spaces,:scaledspaces,:scaledfield,:scaledbundle,:arrowsbundle,:planesbundle,:spacesbundle,:tangentbundle,:normalbundle)),
         (:Makie,(:wireframe,:mesh,:lines,:linesegments,:streamplot,:volume,:contour,:contourf,:contour3d,:heatmap,:voxels,:volumeslices,:surface,:scatter,:text,:arrows,:arrows2d,:arrows3d)))
     for fun ∈ funlist
         @eval begin
+            $mod.$fun(t::TensorField{B,<:TensorField} where B;args...) = $mod.$fun(vec(fiber(t));args...)
+            $mod.$fun(t::TensorField{B,<:TensorField,1} where B;args...) = $mod.$fun(fiber(t);args...)
             function $mod.$fun(t::Components;args...)
                 out = Makie.$fun(t[1];args...)
                 display(out)
@@ -467,6 +482,20 @@ for fun ∈ (:surface,:surface!)
         end
     end
 end
+for (fun,fun!) ∈ ((:contour,:contour!),(:contour3d,:contour3d!))
+    @eval begin
+        function Makie.$fun(t::ComplexMap{B,<:AbstractComplex,2,<:RealSpace{2}} where B;args...)
+            out = Makie.$fun(real(t);args...)
+            Makie.$fun!(imag(t);args...)
+            return out
+        end
+        function Makie.$fun!(t::ComplexMap{B,<:AbstractComplex,2,<:RealSpace{2}} where B;args...)
+            out = Makie.$fun!(real(t);args...)
+            Makie.$fun!(imag(t);args...)
+            return out
+        end
+    end
+end
 for fun ∈ (:(Makie.Contour),:(Makie.Contourf),:(Makie.Contour3d))
     @eval Makie.convert_arguments(P::Type{<:$fun},t::ComplexMap{B,<:AbstractComplex,2,<:RealSpace{2}} where B) = (points(t).v...,Real.(radius.(fiber(t))))
 end
@@ -530,6 +559,7 @@ for fun ∈ (:streamplot,:streamplot!)
         #Makie.$fun(f::Function,t::Rectangle;args...) = Makie.$fun(f,t.v...;args...)
         #Makie.$fun(f::Function,t::Hyperrectangle;args...) = Makie.$fun(f,t.v...;args...)
         Makie.$fun(m::ScalarField{<:Coordinate{<:Chain},<:AbstractReal,N,<:RealSpace} where N;args...) = Makie.$fun(gradient_fast(m);args...)
+        Makie.$fun(M::VectorField,m::ScalarField{<:Coordinate{<:Chain},<:AbstractReal,N,<:RealSpace} where N;args...) = Makie.$fun(M,gradient_fast(m);args...)
         Makie.$fun(m::ScalarMap,dims...;args...) = Makie.$fun(gradient_fast(m),dims...;args...)
         Makie.$fun(m::VectorField{R,F,1,<:SimplexBundle} where {R,F},dims::Union{<:Makie.ClosedInterval,<:AbstractRange}...;args...) = Makie.$fun(p->Makie.Point(m(Chain(one(eltype(p)),p.data...))),dims...;args...)
         function Makie.$fun(m::VectorField{<:Coordinate{<:Chain},F,N,<:RealSpace} where {F,N};args...)
@@ -540,6 +570,7 @@ for fun ∈ (:streamplot,:streamplot!)
             end
         end
         Makie.$fun(m::VectorField{<:Coordinate{<:Chain},F,N,<:RealSpace} where {F,N},dims::Union{<:Makie.ClosedInterval,<:AbstractRange}...;args...) = Makie.$fun(p->Makie.Point(m(Chain(p.data...))),dims...;streamargs(m,args)...)
+        Makie.$fun(M::VectorField,f::Function;args...) = Makie.$fun(M,f.(M);args...)
         function Makie.$fun(M::VectorField,m::VectorField{<:Coordinate{<:Chain{V}},<:Chain,2,<:RealSpace{2}};args...) where V
             dim = mdims(fibertype(M)) ≠ 2
             kwargs = streamargs(dim,args)
@@ -817,7 +848,13 @@ end
 for fun ∈ (:(Makie.Mesh),:(Makie.Wireframe))
     @eval begin
         Makie.convert_arguments(P::Type{<:$fun},M::GridBundle) = (Makie.GeometryBasics.Mesh(M),)
-        Makie.convert_arguments(P::Type{<:$fun},M::TensorField{B,<:Chain,2,<:GridBundle} where B) = Makie.convert_arguments(P,GridBundle(fiber(M)))
+        function Makie.convert_arguments(P::Type{<:$fun},M::TensorField{B,<:Chain,2,<:GridBundle} where B)
+            if string(Makie.current_backend()) == "CairoMakie"
+                Makie.convert_arguments(P,GridBundle(fiber(M)))
+            else
+                (Makie.GeometryBasics.Mesh(GridBundle(fiber(M)),normal(M)),)
+            end
+        end
     end
 end
 Makie.convert_arguments(P::Type{<:Makie.Wireframe},M::TensorField) = Makie.convert_arguments(P,base(M))
@@ -839,10 +876,10 @@ function Makie.mesh!(M::TensorField{B,<:Chain,3,<:GridBundle} where B;args...)
     Makie.mesh!(boundarycomponents(M);args...)
 end
 function Makie.mesh(M::TensorField{B,<:AbstractReal,2,<:GridBundle} where B;args...)
-    Makie.mesh(Makie.Mesh(base(M));color=vec(fiber(Real(M))),args...)
+    Makie.mesh(Makie.GeometryBasics.Mesh(base(M));color=vec(fiber(Real(M))),args...)
 end
 function Makie.mesh!(M::TensorField{B,<:AbstractReal,2,<:GridBundle} where B;args...)
-    Makie.mesh!(Makie.Mesh(base(M));color=vec(fiber(Real(M))),args...)
+    Makie.mesh!(Makie.GeometryBasis.Mesh(base(M));color=vec(fiber(Real(M))),args...)
 end
 function Makie.mesh(M::TensorField{B,<:Chain,2,<:GridBundle} where B,f::TensorField;args...)
     Makie.mesh(GridBundle(fiber(M));color=vec(fiber(Real(f))),args...)
@@ -891,6 +928,13 @@ function Makie.surface(M::TensorField{B,<:AbstractReal,1,<:FaceBundle} where B,f
 end
 function Makie.surface!(M::TensorField{B,<:AbstractReal,1,<:FaceBundle} where B,f::Function=identity;args...)
     Makie.surface!(interp(M),f;args...)
+end
+
+function Makie.surface(M::TensorField{B,<:Chain} where B,t::TensorField{B,<:AbstractReal} where B,f::Function=identity;args...)
+    Makie.mesh(graph(M,t),f(t);args...)
+end
+function Makie.surface!(M::TensorField{B,<:Chain} where B,t::TensorField{B,<:AbstractReal} where B,f::Function;args...)
+    Makie.mesh!(graph(M,t),f(t);args...)
 end
 
 end # module

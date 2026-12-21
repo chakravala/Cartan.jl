@@ -38,7 +38,8 @@ updatetopology(t::IntervalMap) = isclosed(t) ? TorusTopology(t) : t
 
 #(::Derivation)(t::TensorField) = getnabla(t)
 function getnabla(t::TensorField)
-    W = Manifold(t)
+    T = fibertype(t)
+    W = Manifold(T<:TensorAlgebra ? T : t)
     sW = Grassmann.supermanifold(W)
     n,m = ndims(t),mdims(sW)
     V = tangent(sW,1,n)(list(m+1,m+n))
@@ -215,7 +216,7 @@ export centraldiff, tangent, tangent_fast, unittangent, speed, normal, unitnorma
 export arcparametrize, arcresample, arcsample, ribbon, tangentsurface, planecurve
 export spherearea, ballvolume, degreeintegrate, degreeintegrate_slow, link, linkmap
 export normalnorm, area, surfacearea, weingarten, gausssign, jacobian, evolute, involute
-export normalnorm_slow, area_slow, surfacearea_slow, weingarten_slow, gausssign_slow
+export normalnorm_slow, area_slow, hypervolume_slow, weingarten_slow, gausssign_slow
 export gaussintrinsic, gaussextrinsic, gaussintrinsicnorm, gaussextrinsicnorm
 export gaussintrinsic_slow, gausseintrinsicnorm_slow, curvatures, meancurvature
 export gaussextrinsic_slow, gaussextrinsicnorm_slow, principals, principalaxes
@@ -226,14 +227,17 @@ export sector_slow, sectordet_slow, sectorintegral_slow, sectorintegrate_slow
 export indexintegral, indexintegrate, indexintegral_slow, indexintegrate_slow
 export unitjacobian, unitjacobian_slow, principal, principalbasetype, principalfibertype
 export PrincipalFiber, LocalPrincipal, principalbase, principalfiber, principalnorm
-export TangentBundle, Pullback, NormalBundle, principalbundle, principalaction
-export UnitTangentBundle, UnitNormalBundle, UnitPullback, PathNormalBundle, unitcone
+export TangentBundle, PullbackBundle, NormalBundle, principalbundle, principalaction
+export UnitTangentBundle, UnitNormalBundle, UnitPullbackBundle, PathNormalBundle, unitcone
 export unitcircle, unithelix, unitsphere, unitdisk, unitball, unitpipe, unitcylinder
 export unitconic, conoid, rightconoid, sectorize, cylinderize, sphereradius, ballradius
-export riemannsphere, riemannline
+export riemannsphere, riemannline, pullback, pushforward, hypervolume, normalaction
+
+#_principalnorm(x::AbstractReal) = Real(abs(x))
+_principalnorm(x) = Real(abs(x))
 
 principal(x::LocalPrincipal) = principalfiber(x)
-principalnorm(x::LocalPrincipal) = Real(abs(det(principalfiber(x))))
+principalnorm(x::LocalPrincipal) = _principalnorm(det(principalfiber(x)))
 principalbase(x::LocalPrincipal) = base(x)
 principalfiber(x::LocalPrincipal) = fiber(x)
 principalbasetype(x::LocalPrincipal) = basetype(x)
@@ -253,14 +257,16 @@ principalaction(P::LocalPrincipal,f::Complex) = select_action(P,f)
 principalaction(P::LocalPrincipal,f::TensorAlgebra) = select_action(P,f)
 principalaciton(P::LocalPrincipal) = principal(P)
 
-principalaction(P::PrincipalFiber{M,G,N,<:IntervalMap,<:AbstractCurve} where {M,G,N},f::TensorField{B,<:Chain,1,<:Interval} where B) = principalnorm(P)*pre_action(P,f)
+principalaction(P::PrincipalFiber{M,G,N,<:IntervalMap,<:AbstractCurve} where {M,G,N},f::TensorField{B,<:Chain,1,<:Interval} where B) = principal(P)⋅pre_action(P,f)
 #principalaction(P::PrincipalFiber{M,G,N,<:IntervalMap,<:AbstractCurve} where {M,G,N},f::Function) = principalnorm(P)*f.(base(P))
 principalaction(P::PrincipalFiber{M,G,N,<:IntervalMap,<:AbstractCurve} where {M,G,N},f::Real) = principalnorm(P)*f
 principalaction(P::PrincipalFiber{M,G,N,<:IntervalMap,<:AbstractCurve} where {M,G,N},f::Complex) = principalnorm(P)*f
 principalaction(P::PrincipalFiber{M,G,N,<:IntervalMap,<:AbstractCurve} where {M,G,N},f::TensorGraded{0}) = principalnorm(P)*f
 principalaction(P::PrincipalFiber{M,G,N,<:IntervalMap} where {M,G,N},f::TensorField{B,<:AbstractReal} where B) = principalnorm(P)*pre_action(P,f)
+principalaction(P::PrincipalFiber{M,G,N,<:IntervalMap} where {M,G,N},f::TensorField{B,<:AbstractComplex} where B) = principalnorm(P)*pre_action(P,f)
+principalaction(P::PrincipalFiber{M,<:AbstractComplex,N,<:IntervalMap} where {M,G,N},f::TensorField{B,<:AbstractComplex} where B) = principal(P)*pre_action(P,f)
 principalaction(P::PrincipalFiber{M,G,N,<:IntervalMap} where {M,G,N},f::TensorField) = principal(P)⋅pre_action(P,f)
-principalaction(P::PrincipalFiber{M,G,N,<:IntervalMap} where {M,G,N},f::Function) = principal(P)⋅f.(base(P))
+principalaction(P::PrincipalFiber{M,G,N,<:IntervalMap} where {M,G,N},f::Function) = principalaction(P,f.(base(P)))
 principalaction(P::PrincipalFiber{M,G,N,<:IntervalMap} where {M,G,N},f::Real) = principal(P)*f
 principalaction(P::PrincipalFiber{M,G,N,<:IntervalMap} where {M,G,N},f::Complex) = principal(P)*f
 principalaction(P::PrincipalFiber{M,G,N,<:IntervalMap} where {M,G,N},f::TensorGraded{0}) = principal(P)*f
@@ -306,7 +312,7 @@ principal(P::PrincipalFiber) = fiber(P)
 principal(P::FrameBundle) = metrictensorfield(P)
 function principalnorm(P::PrincipalFiber)
     p = principal(P)
-    TensorField(base(p),Real.(abs.(det.(fiber(p)))))
+    TensorField(base(p),_principalnorm.(det.(fiber(p))))
 end
 function principalnorm(P::FrameBundle)
     p = principal(P)
@@ -327,30 +333,44 @@ Base.inv(P::PrincipalFiber) = PrincipalFiber(base(P),inv(principal(P)))
 
 _outermorphism(x::VectorField) = x
 _outermorphism(x::ScalarField) = x
+_outermorphism(x::TensorField{B,<:AbstractComplex,1} where B) = x
 _outermorphism(x) = Outermorphism(x)
 
 UnitTangentBundle(t,d=unitjacobian(t)) = PrincipalFiber(t,_outermorphism(d))
 TangentBundle(t,d=jacobian(t)) = PrincipalFiber(t,_outermorphism(d))
 PathTangentBundle(t,i::AbstractCurve) = PathTangentBundle(TangentBundle(t),i)
-PathTangentBundle(P::PrincipalFiber,i::AbstractCurve) = PrincipalFiber(base(P).(i), _outermorphism(_tangent(fiber(P).(i))))
-UnitPullback(t,d=unitjacobian(t)) = PrincipalFiber(t,_outermorphism(inv(d)))
-Pullback(t,d=jacobian(t)) = PrincipalFiber(t,_outermorphism(inv(d)))
+PathTangentBundle(P::PrincipalFiber,i::AbstractCurve) = PrincipalFiber(base(P).(i), _outermorphism(fiber(P).(i)))
+UnitPullbackBundle(t,d=unitjacobian(t)) = PrincipalFiber(t,_outermorphism(inv(d)))
+PullbackBundle(t,d=jacobian(t)) = PrincipalFiber(t,_outermorphism(inv(d)))
 UnitNormalBundle(t,d=normalunitframe(t)) = PrincipalFiber(t,_outermorphism(d))
 NormalBundle(t,d=normalframe(t)) = PrincipalFiber(t,_outermorphism(d))
-PathNormalBundle(t,i::AbstractCurve) = PathNormalBundle(NormalBundle(t),i)
-PathNormalBundle(P::PrincipalFiber,i::AbstractCurve) = PrincipalFiber(base(P).(i), _outermorphism(_normalframe(fiber(P).(i))))
+function NormalBundle(t::AbstractArray{T,N} where T,i::TensorField{B,<:Chain,1} where B) where N
+    if N == 1
+        PrincipalFiber(t,_outermorphism(i))
+    else # PathNormalBundle
+        NormalBundle(NormalBundle(t),i)
+    end
+end
+function NormalBundle(P::PrincipalFiber{M,G,N} where {M,G},i::TensorField{B,<:Chain,1} where B) where N
+    if N == 1
+        PrincipalFiber(P,_outermorphism(i))
+    else # PathNormalBundle
+        PrincipalFiber(base(P).(i), _outermorphism(_normalframe(fiber(P).(i))))
+    end
+end
+const PathNormalBundle = NormalBundle
 
-unittangentaction(f,t,d=unitjacobian(t)) = principalaction(t,d,f)
-tangentaction(f,t,d=jacobian(t)) = principalaction(t,d,f)
-unitpullbackaction(f,t,d=unitjacobian(t)) = principalaction(t,d,f)
-pullbackaction(f,t,d=jacobian(t)) = principalaction(t,d,f)
-unitnormalaction(f,t,d=normalunitframe(t)) = principalaction(t,d,f)
-normalaction(f,t,d=normalframe(t)) = principalaction(t,d,f)
+unitpushforward(t,f,d=unitjacobian(t)) = principalaction(t,d,f)
+pushforward(t,f,d=jacobian(t)) = principalaction(t,d,f)
+unitpullback(t,f,d=unitjacobian(t)) = principalaction(t,inv(d),f)
+pullback(t,f,d=jacobian(t)) = principalaction(t,inv(d),f)
+unitnormalaction(t,f,d=normalunitframe(t)) = principalaction(t,d,f)
+normalaction(t,f,d=normalframe(t)) = principalaction(t,d,f)
 
 export transport, paralleltransport, retract
 retract(f,x=-normal(f)) = inv(normalframe(f))⋅(x-f)
 retract(P::PrincipalFiber,f=-normal(base(P))) = inv(P)(f-base(P))
-transport(f,x) = normalunitframe(f)⋅x + f
+transport(f,x) = unitnormalaction(f,x) + f
 transport(P::PrincipalFiber,f) = P(f) + base(P)
 function paralleltransport(P::PrincipalFiber,f::IntervalMap)
     X = base(f)⊕principalbundle(P)
@@ -364,21 +384,31 @@ end
 for fun ∈ (:trapz,:cumtrapz)
     for typ ∈ (:TensorField,:Function,:AbstractFloat)
         @eval begin
-            $fun(ϕ::TensorField,f::$typ) =  $fun(tangentaction(f,ϕ))
-            $fun(ϕ::TensorField,f::$typ,Ω) =  $fun(Ω*tangentaction(f,ϕ))
+            $fun(ϕ::TensorField,f::$typ) =  $fun(pushforward(ϕ,f))
+            $fun(ϕ::TensorField,f::$typ,Ω) =  $fun(Ω*pushforward(ϕ,f))
         end
     end
 end
 for (flx,fun) ∈ ((:fluxintegral,:cumtrapz),(:fluxintegrate,:trapz))
     for typ ∈ (:TensorField,:Function,:AbstractFloat)
         @eval begin
-            $flx(N::TensorField,f::$typ) =  $fun(normalaction(f,N))
-            $flx(N::TensorField,f::$typ,Ω) =  $fun(Ω*normalaction(f,N))
+            $flx(N::TensorField,f::$typ) =  $fun(normalaction(N,f))
+            $flx(N::TensorField,f::$typ,Ω) =  $fun(Ω*normalaction(N,f))
         end
     end
 end
 const ⨍ = fluxintegral
 export fluxintegral, fluxintegrate, ⨍
+
+for fun ∈ (:integrate,:fluxintegrate,:integral,:fluxintegral)
+    @eval begin
+        export $(Symbol(:boundary,fun))
+        function $(Symbol(:boundary,fun))(M::TensorField,f)
+            ∂M = boundarycomponents(M)
+            $fun.(∂M,Ref(f)).*boundaryorientation(Val(length(∂M)))
+        end
+    end
+end
 
 # use graph for IntervalMap? or RealFunction!
 (::Laplacian)(f::ScalarField) = _laplacian(f)
@@ -389,11 +419,13 @@ tangent(f::VectorField) = ∧(gradient(f))
 normal(f::ScalarField) = ⋆tangent(f)
 normal(f::VectorField) = ⋆tangent(f)
 normalframe(f) = normal(f)
+normalframe(f::PlaneCurve) = -⋆tangent(f)
 unittangent(f::ScalarField,n=tangent(f)) = unit(n)
 unittangent(f::VectorField,n=tangent(f)) = unit(n)
 unittangent(f::IntervalMap) = unitgradient(f)
 unitnormal(f) = ⋆unittangent(f)
 normalunitframe(f) = unitnormal(f)
+normalunitframe(f::PlaneCurve) = -⋆unittangent(f)
 normalnorm(f) = Real(abs(det(normalframe(f))))
 tangentnorm(f) = Real(abs(det(jacobian(f))))
 jacobian(f::IntervalMap) = gradient(f)
@@ -467,10 +499,11 @@ degreeintegrate_slow(f,ω::TensorField) = integrate_slow(f,ω)/integrate_slow(ω
 degreeintegrate_slow(f,ω::Real=1) = integrate_slow(f,float(ω))/integrate_slow(TensorField(f,ω))
 
 area(f::VectorField) = integral(normalnorm(f))
-surfacearea(f::VectorField) = integrate(normalnorm(f))
-surfacearea(f::ElementBundle) = sum(fiber(volumes(f)))
-surfacearea(f::ScalarMap) = surfacearea(base(graphbundle(f)))
-surfacearea(f::FaceMap) = surfacearea(interp(f))
+hypervolume(f::AbstractCurve) = integrate(speed(f))
+hypervolume(f::VectorField) = integrate(normalnorm(f))
+hypervolume(f::ElementBundle) = sum(fiber(volumes(f)))
+hypervolume(f::ScalarMap) = hypervolume(base(graphbundle(f)))
+hypervolume(f::FaceMap) = hypervolume(interp(f))
 principals(f::VectorField) = eigvals(shape(f))
 principals(f::VectorField,i) = eigvals(shape(f),i)
 principalaxes(f::VectorField) = eigvecs(shape(f))
@@ -486,9 +519,10 @@ function gaussintrinsic(f::VectorField,N=normal(f))
     n,T = Real(abs(N)),pointtype(f)
     Chain{Manifold(T),mdims(T)}.(Real(sectordet(N/n))/n)
 end
+const surfacearea = hypervolume
 
 area_slow(f::VectorField) = integral(normalnorm_slow(f))
-surfacearea_slow(f::VectorField) = integrate(normalnorm_slow(f))
+hypervolume_slow(f::VectorField) = integrate(normalnorm_slow(f))
 gausssign_slow(f::VectorField) = sign(sectordet_slow(unitnormal_slow(f)))
 gaussextrinsicnorm_slow(f::VectorField) = norm(gaussextrinsic_slow(f))
 gaussintrinsicnorm_slow(f::VectorField,N=normal(f)) = norm(gaussintrinsic_slow(f,N))
@@ -653,7 +687,7 @@ wronskian(f::AbstractCurve,d=centraldiffpoints(f),t=centraldifffiber(f,d)) = det
 unitwronskian(f::RealFunction...) = unitwronskian(Chain.(f...))
 unitwronskian(f::AbstractCurve...) = wronskian(unit.(f)...)
 unitwronskian(f::AbstractCurve,d=centraldiffpoints(f),t=centraldifffiber(f,d)) = det(darbouxunitframe(f,d,t))
-normalframe(f::PlaneCurve,d=centraldiffpoints(f),e1=centraldifffiber(f,d)) = normal(f,d,e1)
+#normalframe(f::PlaneCurve,d=centraldiffpoints(f),e1=centraldifffiber(f,d)) = normal(f,d,e1)
 normalframe(f::AbstractCurve,d=centraldiffpoints(f),e1=centraldifffiber(f,d)) = _normalframe(TensorField(base(f),e1),d,e1)
 #=@generated function normalframe(f::AbstractCurve,d=centraldiffpoints(f),e1=centraldifffiber(f,d))
     N = mdims(fibertype(f))
@@ -662,7 +696,7 @@ normalframe(f::AbstractCurve,d=centraldiffpoints(f),e1=centraldifffiber(f,d)) = 
         [:($(syms[i]) = centraldiff(unit.($(syms[i-1]),refmetric(f)),immersion(f),d)./s) for i ∈ list(2,N-1)]...,
         :(TensorField(base(f),TensorOperator.(Chain.($(syms[2:end]...),.⋆(.∧($(syms...)),refmetric(f)))))))
 end=#
-normalunitframe(f::PlaneCurve,d=centraldiffpoints(f),t=centraldifffiber(f,d)) = unitnormal(f,d,t)
+#normalunitframe(f::PlaneCurve,d=centraldiffpoints(f),t=centraldifffiber(f,d)) = unitnormal(f,d,t)
 normalunitframe(f::AbstractCurve,d=centraldiffpoints(f),t=centraldifffiber(f,d)) = _normalunitframe(TensorField(base(f),t),d,t)
 #=@generated function normalunitframe(f::AbstractCurve,d=centraldiffpoints(f),t=centraldifffiber(f,d))
     N = mdims(fibertype(f))
@@ -877,8 +911,8 @@ sectorize33(f::Chain,g::Chain) = Chain(f[1]*g[1],f[2]*g[2],f[3]*g[3])
 sectorize(f::TensorField) = sectorize(10,f)
 sectorize(f::Int,g::TensorField) = sectorize(LinRange(0,1,f),g)
 sectorize(f::AbstractRange,g::TensorField) = sectorize(TensorField(f),g)
-sectorize(f::RealFunction,g::IntervalMap) = fibersector(f,g,*)
-sectorize(f::RealFunction,g::TensorField) = fibersector(f,g,*)
+sectorize(f::RealFunction,g::IntervalMap) = iszero(fiber(f)) ? fibersector(f,g,*) : fiberproduct(f,g,*)
+sectorize(f::RealFunction,g::TensorField) = iszero(fiber(f)) ? fibersector(f,g,*) : fiberproduct(f,g,*)
 sectorize(f::PlaneCurve,g::TensorField) = fibersector(f,g,sectorize23)
 sectorize(f::SpaceCurve,g::TensorField) = fibersector(f,g,sectorize33)
 cylinderize(f::TensorField,n::Int=30) = cylinderize(f,LinRange(0,1,n))

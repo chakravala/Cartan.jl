@@ -43,6 +43,8 @@ sdims(m::Type{<:FiberBundle}) = sdims(immersiontype(m))
 unitdomain(t::FiberBundle) = base(t)*inv(base(t)[end])
 arcdomain(t::FiberBundle) = unitdomain(t)*arclength(fiber(t))
 graph(t::FiberBundle) = graph.(t)
+graph(m,t::FiberBundle) = TensorField(base(m),graph.(m,fiber(t)))
+graph(m,f::Function) = graph(m,f.(m))
 
 Base.size(m::FiberBundle) = size(base(m))
 Base.resize!(m::FiberBundle,i) = ((resize!(base(m),i),resize!(fiber(m),i)); m)
@@ -250,6 +252,7 @@ fibertype(::Type{<:PointArray{B,F} where B}) where F = F
 PointCloud(id::Int,p::PA,g::GA) where {P,G,PA<:AbstractVector{P},GA<:AbstractVector{G}} = PointArray(id,p,g)
 PointCloud(id::Int,dom) = PointArray(id,dom)
 PointCloud(dom::AbstractVector) = PointCloud(dom,Global{1}(InducedMetric()))
+PointCloud(dom::AbstractVector{<:Chain}) = PointCloud(dom,Global{1}(InducedMetric()))
 
 const point_cache = (Vector{Chain{V,G,T,X}} where {V,G,T,X})[]
 const point_metric_cache = (AbstractVector{T} where T)[]
@@ -259,6 +262,22 @@ function PointCloud(p::AbstractVector,g::AbstractVector)
     push!(point_cache,p)
     push!(point_metric_cache,g)
     PointCloud(length(point_cache),p,g)
+end
+function PointCloud(p::AbstractArray{<:Chain,2})
+    W = varmanifold(3)
+    PointCloud([Chain{W}(1,value(x)...) for x ∈ vec(p)])
+end
+function PointCloud(p::AbstractArray{<:Chain,3})
+    W = varmanifold(4)
+    PointCloud([Chain{W}(1,value(x)...) for x ∈ vec(p)])
+end
+function PointCloud(p::AbstractArray{<:Chain,4})
+    W = varmanifold(5)
+    PointCloud([Chain{W}(1,value(x)...) for x ∈ vec(p)])
+end
+function PointCloud(p::AbstractArray{<:Chain,5})
+    W = varmanifold(6)
+    PointCloud([Chain{W}(1,value(x)...) for x ∈ vec(p)])
 end
 
 function clearpointcache!()

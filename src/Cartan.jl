@@ -37,6 +37,7 @@ import AbstractAnalysis
 import AbstractAnalysis: orbit, orbithold, Limit, orbiterror, derivative
 import AbstractAnalysis: supnorm, infnorm, maxabs, minabs, residual, residuals, lipschitz
 import AbstractAnalysis: CountableVector, CountableArray, SequenceArray, FixedCycle
+import MeshTopology: countvalues
 
 export Values, Derivation, differential, codifferential, boundary, derivative
 export initmesh, pdegrad, det, graphbundle, divergence, grad, nabla
@@ -147,24 +148,36 @@ const VectorField = GradedField{1}
 const BivectorField = GradedField{2}
 const TrivectorField = GradedField{3}
 
+const FieldFunction = ComposedFunction{F,<:Base.Fix1{typeof(getindex)}} where F
+export FieldFunction
+pullback(x::FieldFunction) = x.outer
+
 TensorField(dom::FrameBundle{B,N},fun::BitArray{N}) where {B,N} = TensorField(dom, Float64.(fun))
 TensorField(dom,fun::TensorField) = TensorField(dom, fiber(fun))
 TensorField(dom::FrameBundle,fun::TensorField) = TensorField(dom, fiber(fun))
 TensorField(dom::TensorField,fun::AbstractArray) = TensorField(base(dom), fun)
 TensorField(dom::TensorField,fun::Function) = TensorField(base(dom), fun)
 TensorField(dom::TensorField,fun::Number) = TensorField(base(dom), fun)
-TensorField(dom::AbstractArray,fun::Function) = TensorField(dom, fun.(dom))
-TensorField(dom::FrameBundle,fun::Function) = fun.(dom)
+function TensorField(dom::AbstractArray,fun::Function)
+    #TensorField(dom, fun.(dom))
+    #TensorField(dom, CountableArray(fun∘Base.Fix1(getindex,dom),size(dom)))
+    TensorField(dom, ArrayFunction(fun,fun.(dom)))
+end
+function TensorField(dom::FrameBundle,fun::Function)
+    out = fun.(TensorField(dom))
+    TensorField(base(out),ArrayFunction(fun,fiber(out)))
+end
 TensorField(dom::AbstractArray,fun::Number) = TensorField(dom, fill(fun,size(dom)...))
 TensorField(dom::AbstractArray) = TensorField(dom, dom)
 TensorField(f::F,r::AbstractVector{<:Real}=-2π:0.0001:2π) where F<:Function = TensorField(r,vector.(f.(r)))
+TensorField(x::Array{<:LocalTensor}) = TensorField(base.(x),fiber.(x))
 coordinatetype(t::TensorField) = basetype(t)
 coordinatetype(t::Type{<:TensorField}) = basetype(t)
 basetype(::TensorField{B}) where B = B
 basetype(::Type{<:TensorField{B}}) where B = B
 fibertype(::TensorField{B,F} where B) where F = F
 fibertype(::Type{<:TensorField{B,F} where B}) where F = F
-Base.broadcast(f,t::TensorField) = TensorField(base(t), f.(fiber(t)))
+Base.broadcast(f,t::TensorField) = TensorField(base(t), ArrayFunction(fun,f.(fiber(t))))
 #TensorField(dom::SimplexBundle{1}) = TensorField(dom,getindex.(points(dom),2))
 
 """
@@ -344,6 +357,9 @@ Grassmann.Chain(t::TensorField{B,<:Union{Real,Complex}} where B) = Chain{Submani
 function Grassmann.Chain(t::TensorField{B,<:Chain{V,G}} where B) where {V,G}
     Chain{V,G}((TensorField(base(t), getindex.(fiber(t),j)) for j ∈ 1:binomial(mdims(V),G))...)
 end
+function (Grassmann.Chain{W,L,S,N} where {L,S})(t::TensorField{B,<:Chain{V,G,T,N}} where {B,T}) where {V,W,G,N}
+    Chain{W,G}((TensorField(base(t), getindex.(fiber(t),j)) for j ∈ 1:binomial(mdims(V),G))...)
+end
 Base.:^(t::TensorField,n::Int) = TensorField(base(t), .^(fiber(t),n,refmetric(t)))
 for op ∈ (:+,:-,:&,:∧,:∨,:min,:max,:div,:rem,:mod,:mod1,:ldexp)
     let bop = op ∈ (:∧,:∨) ? :(Grassmann.$op) : :(Base.$op)
@@ -513,6 +529,13 @@ end
 SimplexBundle(M::TensorField,t::EndomorphismField,n::Int...) = SimplexBundle(resample(M,n...),resample(t,n...))
 SimplexBundle(t::EndomorphismField,n::Int...) = SimplexBundle(resample(t,n...))
 
+export swapaxes
+Base.transpose(x::Rectangle{V}) where V = ProductSpace{V}(reverse(split(x)))
+swapaxes(x::Rectangle) = transpose(x)
+swapaxes(x::PointArray) = PointArray(0,transpose(base(x)),transpose(fiber(x)))
+swapaxes(x::GridBundle) = GridBundle(swapaxes(base(x)))
+swapaxes(x::TensorField) = TensorField(swapaxes(base(x)),transpose(fiber(x)))
+
 AbstractAnalysis.supnorm(x::TensorField) = maximum(norm,fiber(x))
 AbstractAnalysis.infnorm(x::TensorField) = minimum(norm,fiber(x))
 
@@ -673,8 +696,29 @@ end
 boundarycomponents(f::TensorField,::Colon) = boundarycomponents(f,1:minimum(size(f))÷2)
 boundarycomponents(f::TensorField,::Colon,::Colon) = boundarycomponents(f,1:minimum(size(f))÷2,1:minimum(size(f))÷2)
 
+boundaryorientation(::Grassmann.FixedVector{N}) where N = boundaryorientation(Val(N))
+function boundaryorientation(::Val{N}) where N
+    if N == 2
+        Values(-1,1)
+    elseif N == 4
+        Values(-1,1,1,-1)
+    elseif N == 6
+        Values(-1,1,1,-1,-1,1)
+    elseif N == 8
+        Values(-1,1,1,-1,-1,1,1,-1)
+    elseif N == 10
+        Values(-1,1,1,-1,-1,1,1,-1,-1,1)
+    elseif iseven(N) && N>0
+        s = iseven(N÷2) ? 1 : -1
+        Values(boundaryorientation(Val(N-2))...,s,-s)
+    else
+        error("$N is not a valid boundary count")
+    end
+end
+
 Variation(dom,cod::TensorField) = TensorField(dom,cod.(dom))
-function Variation(cod::TensorField); p = points(cod).v[end]
+function Variation(cod::TensorField)
+    p = points(cod).v[end]
     TensorField(p,leaf.(Ref(cod),1:length(p)))
 end
 function Variation(cod::TensorField{B,F,2,<:FiberProductBundle} where {B,F})
@@ -684,12 +728,14 @@ end
 const variation = Variation
 
 alteration(dom,cod::TensorField) = TensorField(dom,cod.(dom))
-function alteration(cod::TensorField); p = points(cod).v[1]
+function alteration(cod::TensorField)
+    p = points(cod).v[1]
     TensorField(p,leaf.(Ref(cod),1:length(p),1))
 end
 
 modification(dom,cod::TensorField) = TensorField(dom,cod.(dom))
-function modification(cod::TensorField); p = points(cod).v[2]
+function modification(cod::TensorField)
+    p = points(cod).v[2]
     TensorField(p,leaf.(Ref(cod),1:length(p),2))
 end
 
@@ -871,7 +917,8 @@ function modification(v::TensorField,t,fun::Function,fun!::Function,n::Int,::Val
 end
 
 export tensorfield
-tensorfield(t,V=Manifold(t),W=V) = p->V(vector(↓(↑((V∪Manifold(t))(fiber(p)))⊘t)))
+tensorfield(t,V=Manifold(t)) = p->V(vector(↓(↑((V∪Manifold(t))(fiber(p)))⊘t)))
+tensorfield(t,V,W) = p->V(vector(↓(↑((V∪Manifold(t))(Chain{W}(value(fiber(p)))))⊘t)))
 function tensorfield(t,ϕ::T) where T<:AbstractVector
     M = Manifold(t)
     V = Manifold(M)

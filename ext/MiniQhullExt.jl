@@ -16,7 +16,11 @@ module MiniQhullExt
 using Grassmann, Cartan
 isdefined(Cartan, :Requires) ? (import Cartan: MiniQhull) : (using MiniQhull)
 
-MiniQhull.delaunay(p::Vector{<:Chain},args...) = MiniQhull.delaunay(PointCloud(p),1:length(p),args...)
+MiniQhull.delaunay(p::GridBundle,args...) = MiniQhull.delaunay(p,1:length(p),args...)
+MiniQhull.delaunay(p::GridBundle,n::AbstractVector,args...) = MiniQhull.delaunay(PointCloud(p),n,args...)
+MiniQhull.delaunay(p::TensorField,args...) = MiniQhull.delaunay(p,1:length(p),args...)
+MiniQhull.delaunay(p::TensorField,n::AbstractVector,args...) = MiniQhull.delaunay(PointCloud(fiber(p)),n,args...)
+MiniQhull.delaunay(p::Vector{<:Chain},args...) = MiniQhull.delaunay(p,1:length(p),args...)
 MiniQhull.delaunay(p::Vector{<:Chain},n::AbstractVector,args...) = MiniQhull.delaunay(PointCloud(p),n,args...)
 MiniQhull.delaunay(p::PointCloud,args...) = MiniQhull.delaunay(p,1:length(p),args...)
 function MiniQhull.delaunay(p::PointCloud,n::AbstractVector,args...)

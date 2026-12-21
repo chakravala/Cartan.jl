@@ -199,119 +199,252 @@ function brfgt(f::TensorField,σ::AbstractVector,g)
     return TensorField(σ⊕rfftspace(base(f)),out)
 end
 
-export OrthogonalTransform, seriestransform
-export FourierCosine, FourierSine, ChebyshevFirst, ChebyshevSecond
+export FourierTransform, seriestransform
+export FourierCosine, FourierSine, UnitCosine, UnitSine
+export ChebyshevFirst, ChebyshevSecond, UnitChebyshevFirst, UnitChebyshevSecond
+export LegendreFirst, UnitLegendreFirst, LegendreSecond, UnitLegendreSecond
+export Hermite, UnitHermite, Laguerre, UnitLaguerre
 
-struct OrthogonalTransform{F,T}
+struct FourierTransform{F,S,W,T}
     f::F
+    s::S
+    w::W
     a::T
     b::T
 end
 
-const FourierCosine = OrthogonalTransform((n,x)->cos(n*x),0.0,float(π))
-const FourierSine = OrthogonalTransform((n,x)->sin((n+1)*x),0.0,float(π))
-const ChebyshevFirst = OrthogonalTransform((n,x)->cos(n*acos(x)),-1.0,1.0)
-const ChebyshevSecond = OrthogonalTransform((n,x)->(θ=acos(x);iszero(θ) ? one(θ) : sin((n+1)*θ)/sin(θ)),-1.0,1.0)
+FourierTransform(f,a,b) = FourierTransform(f,unitnorm,a,b)
+FourierTransform(f,n,a,b) = FourierTransform(f,n,unitweight,a,b)
+unitnorm(L,n) = 1
+unitweight(x) = 1
 
-(ot::OrthogonalTransform)(n::Int,x) = ot.f(n,x)
-(ot::OrthogonalTransform)(n::Int,x::TensorField) = TensorField(base(x),ot.f.(n,fiber(x)))
+cosine(x,n) = cos(n*x)
+sine(x,n) = sin((n+1)*x)
+sinenorm(L,n) = L/2
+cosinenorm(L,n) = iszero(n) ? L : L/2
+unitcosine(x,n) = cosine(x,n)/sqrt(cosinenorm(π,n))
+unitsine(x,n) = sine(x,n)/sqrt(sinenorm(π,n))
+unitsinenorm(L,n) = L/π
 
-function (f::OrthogonalTransform)(g::AbstractVector,N=length(g)) # first N coefficients of g
-    a,b = f.a,f.b
-    if isfourier(points(g)) # restore
-        x = TensorField(fftspace(base(g)))
-        ωx = ((b-a)/interval_scale(x))*x + a
-        out = fiber(g)[1]*f(0,ωx)
-        for n ∈ 2:N
-            out += fiber(g)[n]*f(n-1,ωx)
-        end
-        return out
-    else # transform to series coefficients
-        L = interval_scale(g) # T/2
-        ω = FourierSpace(f,points(g),N)
-        ωx = ((b-a)/L)*TensorField(base(g)) + a
-        TensorField(ω,[(2/L)*integrate(g*f(n,ωx)) for n in 0:N-1])
+chebyshev1(x,n) = cos(n*acos(x))
+chebyshev2(x,n) = (θ=acos(x); iszero(θ) ? one(θ) : sin((n+1)*θ)/sin(θ))
+chebyshev1norm(L,n) = iszero(n) ? L*(π/2) : L*(π/4)
+chebyshev2norm(L,n) = L*(π/4)
+chebyshev1weight(x) = isone(abs(x)) ? zero(x) : 1/sqrt(1-x^2)
+chebyshev2weight(x) = sqrt(1-x^2)
+unitchebyshev1(x,n) = chebyshev1(x,n)/sqrt(chebyshev1norm(2,n))
+unitchebyshev2(x,n) = chebyshev2(x,n)/sqrt(chebyshev2norm(2,n))
+
+legendre1norm(L,n) = L/(2n+1)
+legendre2norm(L,n) = (π^2/6 + 2sum(inv.((1:n).^2)))*L/(2n+1)/2
+unitlegendre1(x,n) = legendre1(x,n)/sqrt(legendre1norm(2,n))
+unitlegendre2(x,n) = legendre2(x,n)/sqrt(legendre2norm(2,n))
+function legendre1(x,n)
+    out = legendre1(x,n,0)
+    for j ∈ 1:(iseven(n) ? Int(n/2) : Int((n-1)/2))
+        out += legendre1(x,n,j)
+    end
+    return out
+end
+function legendre1(x,n,j)
+    ((-1)^j*factorial(2n-2j)/(2^n*factorial(j)*factorial(n-j)*factorial(n-2j)))*x^(n-2j)
+end
+function legendre2(x,n)
+    if n == 0
+        isone(abs(x)) ? log((1+x-sign(x)*eps())/(1-x+sign(x)*eps()))/2 : log((1+x)/(1-x))/2
+    elseif n == 1
+        x*legendre2(x,n-1) - 1
+    else
+        ((2n-1)/n)*x*legendre2(x,n-1) + ((n-1)/n)*legendre2(x,n-2)
     end
 end
 
-function (f::OrthogonalTransform)(g::AbstractMatrix,N=size(g)[1],M=size(g)[2])
+hermitenorm(L,n) = 2^n*factorial(n)*sqrt(π)
+unithermite(x,n) = hermite(x,n)/sqrt(hermitenorm(Inf,n))
+hermiteweight(x) = exp(-x^2)
+function hermite(x,n)
+    out = hermite(x,n,0)
+    for j ∈ 1:(iseven(n) ? Int(n/2) : Int((n-1)/2))
+        out += hermite(x,n,j)
+    end
+    return factorial(n)*out
+end
+function hermite(x,n,j)
+    ((-1)^j*2^(n-2j)/(factorial(j)*factorial(n-2j)))*x^(n-2j)
+end
+
+laguerreweight(x) = exp(-x)
+function laguerre(x,n)
+    out = laguerre(x,n,0)
+    for j ∈ 1:n
+        out += laguerre(x,n,j)
+    end
+    return out
+end
+laguerre(x,n,j) = ((-1)^j*binomial(n,j)/factorial(j))*x^j
+
+const FourierCosine = FourierTransform(cosine,cosinenorm,0.0,float(π))
+const FourierSine = FourierTransform(sine,sinenorm,0.0,float(π))
+const LegendreFirst = FourierTransform(legendre1,legendre1norm,-1.0,1.0)
+const LegendreSecond = FourierTransform(legendre2,legendre2norm,-1.0,1.0)
+const Hermite = FourierTransform(hermite,hermitenorm,hermiteweight,-Inf,Inf)
+const Laguerre = FourierTransform(laguerre,unitnorm,laguerreweight,0.0,Inf)
+const ChebyshevFirst = FourierTransform(chebyshev1,chebyshev1norm,chebyshev1weight,-1.0,1.0)
+const ChebyshevSecond = FourierTransform(chebyshev2,chebyshev2norm,chebyshev2weight,-1.0,1.0)
+
+const UnitCosine = FourierTransform(unitcosine,unitsinenorm,0.0,float(π))
+const UnitSine = FourierTransform(unitsine,unitsinenorm,0.0,float(π))
+const UnitLegendreFirst = FourierTransform(unitlegendre1,sinenorm,-1.0,1.0)
+const UnitLegendreSecond = FourierTransform(unitlegendre2,sinenorm,-1.0,1.0)
+const UnitHermite = FourierTransform(unithermite,sinenorm,hermiteweight,-Inf,Inf)
+const UnitLaguerre = Laguerre
+const UnitChebyshevFirst = FourierTransform(unitchebyshev1,sinenorm,chebyshev1weight,-1.0,1.0)
+const UnitChebyshevSecond = FourierTransform(unitchebyshev2,sinenorm,chebyshev2weight,-1.0,1.0)
+
+getindex(ot::FourierTransform,n::Int) = ot[TensorField(range(ot.a,ot.b,1001)),n]
+getindex(ot::FourierTransform,n::Int,m::Int) = fiberproduct(ot[n],ot[m],*)
+function getindex(ot::FourierTransform,n::Int,m::Int,l::Int)
+    x = TensorField(range(ot.a,ot.b,101))
+    fiberproduct(fiberproduct(ot[x,n],ot[x,m],*),ot[x,l],*)
+end
+#=function getindex(ot::FourierTransform,n::Int,m::Int,l::Int,o::Int)
+    x = TensorField(range(ot.a,ot.b,51))
+    fiberproduct(fiberproduct(fiberproduct(ot[x,n],ot[x,m],*),ot[x,l],*),ot[x,o],*)
+end
+function getindex(ot::FourierTransform,n::Int,m::Int,l::Int,o::Int,p::Int)
+    x = TensorField(range(ot.a,ot.b,26))
+    fiberproduct(fiberproduct(fiberproduct(fiberproduct(ot[x,n],ot[x,m],*),ot[x,l],*),ot[x,o],*),ot[x,p],*)
+end=#
+getindex(ot::FourierTransform,x,n::Int) = ot.f(x,n)
+getindex(ot::FourierTransform,x,n::Int,m::Int) = ot.f(x[1],n)*ot.f(x[2],m)
+getindex(ot::FourierTransform,x,n::Int,m::Int,l::Int) = ot.f(x[1],n)*ot.f(x[2],m)*ot.f(x[3],l)
+getindex(ot::FourierTransform,x::TensorField,n::Int) = TensorField(base(x),ot.f.(fiber(x),n))
+getindex(ot::FourierTransform,x::TensorField,n::Int,m::Int) = TensorField(base(x),ot.f.(getindex.(fiber(x),1),n).*ot.f.(getindex.(fiber(x),2),m))
+getindex(ot::FourierTransform,x::TensorField,n::Int,m::Int,l::Int) = TensorField(base(x),ot.f.(getindex.(fiber(x),1),n).*ot.f.(getindex.(fiber(x),2),m).*ot.f.(getindex.(fiber(x),3),l))
+(ot::FourierTransform)(n::Int...) = ot[n...]
+
+weight(ot::FourierTransform,x,n::Int) = ot.f(x,n)*ot.w(x)
+function weight(ot::FourierTransform,x::TensorField,n::Int)
+    if ot.w == unitweight
+        ot[x,n]
+    else
+        TensorField(base(x),ot.f.(fiber(x),n).*ot.w.(fiber(x)))
+    end
+end
+
+function (f::FourierTransform)(g::AbstractVector,N=length(g)) # first N coefficients of g
     a,b = f.a,f.b
+    a0 = isinf(a) ? 0 : a
+    isf = isfourier(points(g))
+    x = TensorField(isf ? fftspace(base(g)) : base(g))
+    L = interval_scale(x) # T/2
+    ba = isinf(a)||isinf(b) ? 1 : (b-a)/L
+    ωx = ba*x + a0
+    if isfourier(points(g)) # restore
+        out = fiber(g)[1]*f[ωx,0]
+        for n ∈ 2:N
+            out += fiber(g)[n]*f[ωx,n-1]
+        end
+        return out
+    else # transform to series coefficients
+        TensorField(FourierSpace(f,points(g),N),[
+            integrate(g*weight(f,ωx,n))/
+            f.s(L,n) for n in 0:N-1])
+    end
+end
+
+function (f::FourierTransform)(g::AbstractMatrix,N=size(g)[1],M=size(g)[2])
+    a,b = f.a,f.b
+    a0 = isinf(a) ? 0 : a
     isf = isfourier(points(g))
     XY = TensorField(isf ? fftspace(base(g)) : base(g))
     L = value(interval_scale(XY))
-    ωx,ωy = ((b-a)./L).*split(XY).+a
+    ba = isinf(a)||isinf(b) ? 1 : (b-a)./L
+    ωx,ωy = ba.*split(XY).+a0
     if isf # restore
         out = 0*ωx
         for i ∈ 1:N, j ∈ 1:M
-            out += fiber(g)[i,j]*f(i-1,ωx)*f(j-1,ωy)
+            out += fiber(g)[i,j]*f[ωx,i-1]*f[ωy,j-1]
         end
         return out
     else # transform to series coefficients
-        TensorField(FourierSpace(f,points(g),N,M),[(4/prod(L))*
-        integrate(g*f(i,ωx)*f(j,ωy)) for i in 0:N-1, j in 0:M-1])
+        TensorField(FourierSpace(f,points(g),N,M),[
+            integrate(g*weight(f,ωx,i)*weight(f,ωy,j))/
+            prod(f.s.(L,(i,j))) for i in 0:N-1, j in 0:M-1])
     end
 end
 
-function (f::OrthogonalTransform)(g::AbstractArray{T,3} where T,N=size(g)[1],M=size(g)[2],A=size(g)[3])
+function (f::FourierTransform)(g::AbstractArray{T,3} where T,N=size(g)[1],M=size(g)[2],A=size(g)[3])
     a,b = f.a,f.b
+    a0 = isinf(a) ? 0 : a
     isf = isfourier(points(g))
     XYZ = TensorField(isf ? fftspace(base(g)) : base(g))
     L = value(interval_scale(XYZ))
-    ωx,ωy,ωz = ((b-a)./L).*split(XYZ).+a
+    ba = isinf(a)||isinf(b) ? 1 : (b-a)./L
+    ωx,ωy,ωz = ba.*split(XYZ).+a0
     if isf # restore
         out = 0*ωx
         for i ∈ 1:N, j ∈ 1:M, k ∈ 1:A
-            out += fiber(g)[i,j,k]*f(i-1,ωx)*f(j-1,ωy)*f(k-1,ωz)
+            out += fiber(g)[i,j,k]*f[ωx,i-1]*f[ωy,j-1]*f[ωz,k-1]
         end
         return out
     else # transform to series coefficients
-        TensorField(FourierSpace(f,points(g),N,M,A),[(8/prod(L))*
-        integrate(g*f(i,ωx)*f(j,ωy)*f(k,ωz)) for i in 0:N-1, j in 0:M-1, k ∈ 0:A-1])
+        TensorField(FourierSpace(f,points(g),N,M,A),[
+            integrate(g*weight(f,ωx,i)*weight(f,ωy,j)*weight(f,ωz,k))/
+            prod(f.s.(L,(i,j,k))) for i in 0:N-1, j in 0:M-1, k ∈ 0:A-1])
     end
 end
 
-function (f::OrthogonalTransform)(g::AbstractArray{T,4} where T,N=size(g)[1],M=size(g)[2],A=size(g)[3],B=size(g)[4])
+function (f::FourierTransform)(g::AbstractArray{T,4} where T,N=size(g)[1],M=size(g)[2],A=size(g)[3],B=size(g)[4])
     a,b = f.a,f.b
+    a0 = isinf(a) ? 0 : a
     isf = isfourier(points(g))
     XYZ = TensorField(isf ? fftspace(base(g)) : base(g))
     L = value(interval_scale(XYZ))
-    ωx,ωy,ωz,ωu = ((b-a)./L).*split(XYZ).+a
+    ba = isinf(a)||isinf(b) ? 1 : (b-a)./L
+    ωx,ωy,ωz,ωu = ba.*split(XYZ).+a0
     if isf # restore
         out = 0*ωx
         for i ∈ 1:N, j ∈ 1:M, k ∈ 1:A, l ∈ 1:B
-            out += fiber(g)[i,j,k]*f(i-1,ωx)*f(j-1,ωy)*f(k-1,ωz)*f(l-1,ωu)
+            out += fiber(g)[i,j,k]*f[ωx,i-1]*f[ωy,j-1]*f[ωz,k-1]*f[ωu,l-1]
         end
         return out
     else # transform to series coefficients
-        TensorField(FourierSpace(f,points(g),N,M,A,B),[(16/prod(L))*
-        integrate(g*f(i,ωx)*f(j,ωy)*f(k,ωz)*f(l,ωu)) for i in 0:N-1, j in 0:M-1, k ∈ 0:A-1, l ∈ 0:B-1])
+        TensorField(FourierSpace(f,points(g),N,M,A,B),[
+            integrate(g*weight(f,ωx,i)*weight(f,ωy,j)*weight(f,ωz,k)*weight(f,ωu,l))/
+            prod(f.s.(L,(i,j,k,l))) for i in 0:N-1, j in 0:M-1, k ∈ 0:A-1, l ∈ 0:B-1])
     end
 end
 
-function (f::OrthogonalTransform)(g::AbstractArray{T,5} where T,N=size(g)[1],M=size(g)[2],A=size(g)[3],B=size(g)[4],C=size(g)[5])
+function (f::FourierTransform)(g::AbstractArray{T,5} where T,N=size(g)[1],M=size(g)[2],A=size(g)[3],B=size(g)[4],C=size(g)[5])
     a,b = f.a,f.b
+    a0 = isinf(a) ? 0 : a
     isf = isfourier(points(g))
     XYZ = TensorField(isf ? fftspace(base(g)) : base(g))
     L = value(interval_scale(XYZ))
-    ωx,ωy,ωz,ωu,ωw = ((b-a)./L).*split(XYZ).+a
+    ba = isinf(a)||isinf(b) ? 1 : (b-a)./L
+    ωx,ωy,ωz,ωu,ωw = ba.*split(XYZ).+a0
     if isf # restore
         out = 0*ωx
         for i ∈ 1:N, j ∈ 1:M, k ∈ 1:A, l ∈ 1:B, o ∈ 1:C
-            out += fiber(g)[i,j,k]*f(i-1,ωx)*f(j-1,ωy)*f(k-1,ωz)*f(l-1,ωu)*f(o-1,ωw)
+            out += fiber(g)[i,j,k]*f[ωx,i-1]*f[ωy,j-1]*f[ωz,k-1]*f[ωu,l-1]*f[ωw,o-1]
         end
         return out
     else # transform to series coefficients
-        TensorField(FourierSpace(f,points(g),N,M,A,B,C),[(32/prod(L))*
-        integrate(g*f(i,ωx)*f(j,ωy)*f(k,ωz)*f(l,ωu)*f(o,ωw)) for i in 0:N-1, j in 0:M-1, k ∈ 0:A-1, l ∈ 0:B-1, o ∈ 0:C-1])
+        TensorField(FourierSpace(f,points(g),N,M,A,B,C),[
+            integrate(g*weight(f,ωx,i)*weight(f,ωy,j)*weight(f,ωz,k)*weight(f,ωu,l)*weight(f,ωw,o))/
+            prod(f.s.(L,(i,j,k,l,o))) for i in 0:N-1, j in 0:M-1, k ∈ 0:A-1, l ∈ 0:B-1, o ∈ 0:C-1])
     end
 end
 
-FourierSpace(f::OrthogonalTransform,x::ProductSpace) = FourierSpace(f,x,size(x)...)
-function FourierSpace(f::OrthogonalTransform,x::ProductSpace{V},args...) where V
+FourierSpace(f::FourierTransform,x::ProductSpace) = FourierSpace(f,x,size(x)...)
+function FourierSpace(f::FourierTransform,x::ProductSpace{V},args...) where V
     ProductSpace{V}(FourierSpace.(Ref(f),split(x),args))
 end
-function FourierSpace(f::OrthogonalTransform,x::AbstractVector,N=length(x))
-    FourierSpace(((f.b-f.a)/interval_scale(x))*(0:N-1),x)
+function FourierSpace(f::FourierTransform,x::AbstractVector,N=length(x))
+    a,b = f.a,f.b
+    ba = isinf(a)||isinf(b) ? 1 : (b-a)/interval_scale(x)
+    FourierSpace(ba*(0:N-1),x)
 end
 
 export Chebyshev, ChebyshevMatrix, ChebyshevVector, chebyshevfft, chebyshevifft, unitpoints
@@ -340,13 +473,12 @@ end
 Base.angle(t::Chebyshev) = t.a
 Base.getindex(t::Chebyshev,i::Integer) = getindex(points(t),i)
 Base.size(t::Chebyshev) = size(points(t))
+Base.pointer(x::Chebyshev) = x.v
 
 #ChebyshevVector(x::TensorField) = ChebyshevVector(points(x))
 #ChebyshevVector(x::Chebyshev,N=length(x)) = vcat(0,reverse(inv(ChebyshevMatrix(-unitpoints(x))[1:N-1,1:N-1])[1,:]))*(interval_scale(x)/2)
 #ChebyshevVector(N::Int) = vcat(0,reverse(inv(ChebyshevMatrix(N)[1:N-1,1:N-1])[1,:]))
 
-ChebyshevVector(x::FiberBundle) = ChebyshevVector(points(x))
-ChebyshevVector(x::ProductSpace{V}) where V = ChebyshevVector.(split(x))
 ChebyshevVector(x::AbstractVector,N=length(x)) = vcat(0,reverse(inv(ChebyshevMatrix(x)[1:N-1,1:N-1])[1,:]))
 ChebyshevVector(N::Int) = vcat(0,reverse(inv(ChebyshevMatrix(N)[1:N-1,1:N-1])[1,:]))
 ChebyshevMatrix(x::TensorField) = ChebyshevMatrix(points(x))
@@ -648,12 +780,12 @@ resample(v::LagrangeWeights,n::Int) = length(v)==n ? v : resample(lagrangepoints
 
 function lagrangepolynomial(t::TensorField,x::AbstractVector)
     out = lagrangepolynomial(LagrangeWeights(points(t)),fiber(t),x)
-    TensorField(x,[isnan(out[i]) ? t(x[i]) : out[i] for i ∈ 1:length(out)])
+    TensorField(x,[isnan(norm(out[i])) ? t(x[i]) : out[i] for i ∈ 1:length(out)])
 end
 function lagrangepolynomial(t::TensorField,x::AbstractMatrix)
     out = lagrangepolynomial(LagrangeWeights(points(t)),fiber(t),fiber(x))
     n,m = size(x)
-    TensorField(x,[iszero(j) && isnan(out[i,j]) ? t(real(x[i,j])) : out[i] for i ∈ 1:n, j ∈ 1:m])
+    TensorField(x,[iszero(j) && isnan(norm(out[i,j])) ? t(real(x[i,j])) : out[i] for i ∈ 1:n, j ∈ 1:m])
 end
 function lagrangepolynomial(t::TensorField,x::Number)
     out = lagrangepolynomial(LagrangeWeights(points(t)),fiber(t),x)
@@ -1076,8 +1208,6 @@ export gradient_chebyshev, gradient_chebyshevfft, laplacian_chebyshevfft
 export gradient2_chebyshevfft, gradient2_toeplitz, gradient_toeplitz
 
 clenshawcurtis(t::AbstractVector) = clenshawcurtis(length(t))*(interval_scale(t)/2)
-clenshawcurtis(t::FiberBundle) = clenshawcurtis(points(t))
-clenshawcurtis(t::ProductSpace) = clenshawcurtis.(split(t))
 function clenshawcurtis(n::Int)
     N = n-1
     θ = π*(0:N)/N

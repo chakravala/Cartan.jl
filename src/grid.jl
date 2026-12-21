@@ -150,8 +150,8 @@ function leaf(m::RectangleMap,t::AbstractFloat,j::Int=2)
     Q,p = isone(j),points(m).v[j]
     x = points(m).v[j>1 ? 1 : 2]
     i,i0 = searchpoints(p,t)
-    f1 = Q ? m.cod[i,:] : m.cod[:,i]
-    f2 = Q ? m.cod[i+1,:] : m.cod[:,i+1]
+    f1 = Q ? view(m.cod,i,:) : view(m.cod,:,i)
+    f2 = Q ? view(m.cod,i+1,:) : view(m.cod,:,i+1)
     TensorField(x,linterp(t,p[i],p[i+1],f1,f2))
 end
 
@@ -163,8 +163,8 @@ function leaf(m::HyperrectangleMap,t::AbstractFloat,j::Int=3)
     Q,R,p = isone(j),j==2,points(m).v[j]
     x,y = points(m).v[j>1 ? 1 : 2],points(m).v[j>2 ? 2 : 3]
     i,i0 = searchpoints(p,t)
-    f1 = Q ? m.cod[i,:,:] : R ? m.cod[:,i,:] : m.cod[:,:,i]
-    f2 = Q ? m.cod[i+1,:,:] : R ? m.cod[:,i+1,:] : m.cod[:,:,i+1]
+    f1 = Q ? view(m.cod,i,:,:) : R ? view(m.cod,:,i,:) : view(m.cod,:,:,i)
+    f2 = Q ? view(m.cod,i+1,:,:) : R ? view(m.cod,:,i+1,:) : view(m.cod,:,:,i+1)
     TensorField(ProductSpace(x,y),linterp(t,p[i],p[i+1],f1,f2))
 end
 function leaf2(m::HyperrectangleMap,i::Int,j::Int,k::Int=3)
@@ -175,10 +175,10 @@ function leaf2(m::HyperrectangleMap,t::AbstractFloat,s::AbstractFloat,k::Int=3)
     x,y = points(m).v[k>1 ? 1 : 2],points(m).v[k>2 ? 2 : 3]
     i,i0 = searchpoints(x,t)
     j,j0 = searchpoints(y,s)
-    f11 = Q ? m.cod[:,i,j] : R ? m.cod[i,:,j] : m.cod[i,j,:]
-    f21 = Q ? m.cod[:,i+1,j] : R ? m.cod[i+1,:,j] : m.cod[i+1,j,:]
-    f12 = Q ? m.cod[:,i,j+1] : R ? m.cod[i,:,j+1] : m.cod[i,j+1,:]
-    f22 = Q ? m.cod[:,i+1,j+1] : R ? m.cod[i+1,:,j+1] : m.cod[i+1,j+1,:]
+    f11 = Q ? view(m.cod,:,i,j) : R ? view(m.cod,i,:,j) : view(m.cod,i,j,:)
+    f21 = Q ? view(m.cod,:,i+1,j) : R ? view(m.cod,i+1,:,j) : view(m.cod,i+1,j,:)
+    f12 = Q ? view(m.cod,:,i,j+1) : R ? view(m.cod,i,:,j+1) : view(m.cod,i,j+1,:)
+    f22 = Q ? view(m.cod,:,i+1,j+1) : R ? view(m.cod,i+1,:,j+1) : view(m.cod,i+1,j+1,:)
     TensorField(p,bilinterp(t,s,x[i],x[i+1],y[j],y[j+1],f11,f21,f12,f22))
 end
 
@@ -190,8 +190,8 @@ function leaf(m::TensorField{B,F,4,<:AbstractArray{<:Coordinate{<:Chain{V,1,<:Re
     Q,R,S,p = isone(j),j==2,j==3,points(m).v[j]
     x,y,z = points(m).v[j>1 ? 2 : 1],points(m).v[j>2 ? 2 : 3],points(m).v[j>3 ? 3 : 4]
     i,i0 = searchpoints(p,t)
-    f1 = Q ? m.cod[i,:,:,:] : R ? m.cod[:,i,:,:] : S ? m.cod[:,:,i,:] : m.cod[:,:,:,i]
-    f2 = Q ? m.cod[i+1,:,:,:] : R ? m.cod[:,i+1,:,:] : S ? m.cod[:,:,i+1,:] : m.cod[:,:,:,i+1]
+    f1 = Q ? view(m.cod,i,:,:,:) : R ? view(m.cod,:,i,:,:) : S ? view(m.cod,:,:,i,:) : view(m.cod,:,:,:,i)
+    f2 = Q ? view(m.cod,i+1,:,:,:) : R ? view(m.cod,:,i+1,:,:) : S ? view(m.cod,:,:,i+1,:) : view(m.cod,:,:,:,i+1)
     TensorField(ProductSpace(x,y,z),linterp(t,p[i],p[i+1],f1,f2))
 end
 function leaf3(m::TensorField{B,F,4,<:AbstractArray{<:Coordinate{<:Chain{V,1,<:Real} where V}}} where {B,F},i::Int,j::Int,k::Int,l::Int=4)
@@ -203,14 +203,14 @@ function leaf3(m::TensorField{B,F,4,<:AbstractArray{<:Coordinate{<:Chain{V,1,<:R
     i,i0 = searchpoints(x,t)
     j,j0 = searchpoints(y,s)
     k,j0 = searchpoints(z,u)
-    f111 = Q ? m.cod[:,i,j,k] : R ? m.cod[i,:,j,k] : S ? m.cod[i,j,:,k] : m.cod[i,j,k,:]
-    f211 = Q ? m.cod[:,i+1,j,k] : R ? m.cod[i+1,:,j,k] : S ? m.cod[i+1,j,:,k] : m.cod[i+1,j,k,:]
-    f121 = Q ? m.cod[:,i,j+1,k] : R ? m.cod[i,:,j+1,k] : S ? m.cod[i,j+1,:,k] : m.cod[i,j+1,k,:]
-    f221 = Q ? m.cod[:,i+1,j+1,k] : R ? m.cod[i+1,:,j+1,k] : S ? m.cod[i+1,j+1,:,k] : m.cod[i+1,j+1,k,:]
-    f112 = Q ? m.cod[:,i,j,k+1] : R ? m.cod[i,:,j,k+1] : S ? m.cod[i,j,:,k+1] : m.cod[i,j,k+1,:]
-    f212 = Q ? m.cod[:,i+1,j,k+1] : R ? m.cod[i+1,:,j,k+1] : S ? m.cod[i+1,j,:,k+1] : m.cod[i+1,j,k+1,:]
-    f122 = Q ? m.cod[:,i,j+1,k+1] : R ? m.cod[i,:,j+1,k+1] : S ? m.cod[i,j+1,:,k+1] : m.cod[i,j+1,k+1,:]
-    f222 = Q ? m.cod[:,i+1,j+1,k+1] : R ? m.cod[i+1,:,j+1,k+1] : S ? m.cod[i+1,j+1,:,k+1] : m.cod[i+1,j+1,k+1,:]
+    f111 = Q ? view(m.cod,:,i,j,k) : R ? view(m.cod,i,:,j,k) : S ? view(m.cod,i,j,:,k) : view(m.cod,i,j,k,:)
+    f211 = Q ? view(m.cod,:,i+1,j,k) : R ? view(m.cod,i+1,:,j,k) : S ? view(m.cod,i+1,j,:,k) : view(m.cod,i+1,j,k,:)
+    f121 = Q ? view(m.cod,:,i,j+1,k) : R ? view(m.cod,i,:,j+1,k) : S ? view(m.cod,i,j+1,:,k) : view(m.cod,i,j+1,k,:)
+    f221 = Q ? view(m.cod,:,i+1,j+1,k) : R ? view(m.cod,i+1,:,j+1,k) : S ? view(m.cod,i+1,j+1,:,k) : view(m.cod,i+1,j+1,k,:)
+    f112 = Q ? view(m.cod,:,i,j,k+1) : R ? view(m.cod,i,:,j,k+1) : S ? view(m.cod,i,j,:,k+1) : view(m.cod,i,j,k+1,:)
+    f212 = Q ? view(m.cod,:,i+1,j,k+1) : R ? view(m.cod,i+1,:,j,k+1) : S ? view(m.cod,i+1,j,:,k+1) : view(m.cod,i+1,j,k+1,:)
+    f122 = Q ? view(m.cod,:,i,j+1,k+1) : R ? view(m.cod,i,:,j+1,k+1) : S ? view(m.cod,i,j+1,:,k+1) : view(m.cod,i,j+1,k+1,:)
+    f222 = Q ? view(m.cod,:,i+1,j+1,k+1) : R ? view(m.cod,i+1,:,j+1,k+1) : S ? view(m.cod,i+1,j+1,:,k+1) : view(m.cod,i+1,j+1,k+1,:)
     TensorField(p,bilinterp(t,s,u,x[i],x[i+1],y[j],y[j+1],z[k],z[k+1],f111,f211,f121,f221,f112,f212,f122,f222))
 end
 
@@ -222,8 +222,8 @@ function leaf(m::TensorField{B,F,5,<:AbstractArray{<:Coordinate{<:Chain{V,1,<:Re
     Q,R,S,T,p = isone(j),j==2,j==3,j==4,points(m).v[j]
     w,x,y,z = points(m).v[j>1 ? 2 : 1],points(m).v[j>2 ? 2 : 3],points(m).v[j>3 ? 3 : 4],points(m).v[j>4 ? 4 : 5]
     i,i0 = searchpoints(p,t)
-    f1 = Q ? m.cod[i,:,:,:,:] : R ? m.cod[:,i,:,:,:] : S ? m.cod[:,:,i,:,:] : T ? m.cod[:,:,:,i,:] : m.cod[:,:,:,:,i]
-    f2 = Q ? m.cod[i+1,:,:,:,:] : R ? m.cod[:,i+1,:,:,:] : S ? m.cod[:,:,i+1,:,:] : T ? m.cod[:,:,:,i+1,:] : m.cod[:,:,:,:,i+1]
+    f1 = Q ? view(m.cod,i,:,:,:,:) : R ? view(m.cod,:,i,:,:,:) : S ? view(m.cod,:,:,i,:,:) : T ? view(m.cod,:,:,:,i,:) : view(m.cod,:,:,:,:,i)
+    f2 = Q ? view(m.cod,i+1,:,:,:,:) : R ? view(m.cod,:,i+1,:,:,:) : S ? view(m.cod,:,:,i+1,:,:) : T ? view(m.cod,:,:,:,i+1,:) : view(m.cod,:,:,:,:,i+1)
     TensorField(ProductSpace(w,x,y,z),linterp(t,p[i],p[i+1],f1,f2))
 end
 function leaf4(m::TensorField{B,F,5,<:AbstractArray{<:Coordinate{<:Chain{V,1,<:Real} where V}}} where {B,F},i::Int,j::Int,k::Int,l::Int,n::Int=5)
@@ -236,22 +236,22 @@ function leaf4(m::TensorField{B,F,5,<:AbstractArray{<:Coordinate{<:Chain{V,1,<:R
     j,j0 = searchpoints(x,s)
     k,j0 = searchpoints(y,u)
     l,j0 = searchpoints(z,v)
-    f1111 = Q ? m.cod[:,i,j,k,l] : R ? m.cod[i,:,j,k,l] : S ? m.cod[i,j,:,k,l] : T ? m.cod[i,j,k,:,l] : m.cod[i,j,k,l,:]
-    f2111 = Q ? m.cod[:,i+1,j,k,l] : R ? m.cod[i+1,:,j,k,l] : S ? m.cod[i+1,j,:,k,l] : T ? m.cod[i+1,j,k,:,l] : m.cod[i+1,j,k,l,:]
-    f1211 = Q ? m.cod[:,i,j+1,k,l] : R ? m.cod[i,:,j+1,k,l] : S ? m.cod[i,j+1,:,k,l] : T ? m.cod[i,j+1,k,:,l] : m.cod[i,j+1,k,l,:]
-    f2211 = Q ? m.cod[:,i+1,j+1,k,l] : R ? m.cod[i+1,:,j+1,k,l] : S ? m.cod[i+1,j+1,:,k,l] : T ? m.cod[i+1,j+1,k,:,l] : m.cod[i+1,j+1,k,l,:]
-    f1121 = Q ? m.cod[:,i,j,k+1,l] : R ? m.cod[i,:,j,k+1,l] : S ? m.cod[i,j,:,k+1,l] : T ? m.cod[i,j,k+1,:,l] : m.cod[i,j,k+1,l,:]
-    f2121 = Q ? m.cod[:,i+1,j,k+1,l] : R ? m.cod[i+1,:,j,k+1,l] : S ? m.cod[i+1,j,:,k+1,l] : T ? m.cod[i+1,j,k+1,:,l] : m.cod[i+1,j,k+1,l,:]
-    f1221 = Q ? m.cod[:,i,j+1,k+1,l] : R ? m.cod[i,:,j+1,k+1,l] : S ? m.cod[i,j+1,:,k+1,l] : T ? m.cod[i,j+1,k+1,:,l] : m.cod[i,j+1,k+1,l,:]
-    f2221 = Q ? m.cod[:,i+1,j+1,k+1,l] : R ? m.cod[i+1,:,j+1,k+1,l] : S ? m.cod[i+1,j+1,:,k+1,l] : T ? m.cod[i+1,j+1,k+1,:,l] : m.cod[i+1,j+1,k+1,l,:]
-    f1112 = Q ? m.cod[:,i,j,k,l+1] : R ? m.cod[i,:,j,k,l+1] : S ? m.cod[i,j,:,k,l+1] : T ? m.cod[i,j,k,:,l+1] : m.cod[i,j,k,l+1,:]
-    f2112 = Q ? m.cod[:,i+1,j,k,l+1] : R ? m.cod[i+1,:,j,k,l+1] : S ? m.cod[i+1,j,:,k,l+1] : T ? m.cod[i+1,j,k,:,l+1] : m.cod[i+1,j,k,l+1,:]
-    f1212 = Q ? m.cod[:,i,j+1,k,l+1] : R ? m.cod[i,:,j+1,k,l+1] : S ? m.cod[i,j+1,:,k,l+1] : T ? m.cod[i,j+1,k,:,l+1] : m.cod[i,j+1,k,l+1,:]
-    f2212 = Q ? m.cod[:,i+1,j+1,k,l+1] : R ? m.cod[i+1,:,j+1,k,l+1] : S ? m.cod[i+1,j+1,:,k,l+1] : T ? m.cod[i+1,j+1,k,:,l+1] : m.cod[i+1,j+1,k,l+1,:]
-    f1122 = Q ? m.cod[:,i,j,k+1,l+1] : R ? m.cod[i,:,j,k+1,l+1] : S ? m.cod[i,j,:,k+1,l+1] : T ? m.cod[i,j,k+1,:,l+1] : m.cod[i,j,k+1,l+1,:]
-    f2122 = Q ? m.cod[:,i+1,j,k+1,l+1] : R ? m.cod[i+1,:,j,k+1,l+1] : S ? m.cod[i+1,j,:,k+1,l+1] : T ? m.cod[i+1,j,k+1,:,l+1] : m.cod[i+1,j,k+1,l+1,:]
-    f1222 = Q ? m.cod[:,i,j+1,k+1,l+1] : R ? m.cod[i,:,j+1,k+1,l+1] : S ? m.cod[i,j+1,:,k+1,l+1] : T ? m.cod[i,j+1,k+1,:,l+1] : m.cod[i,j+1,k+1,l+1,:]
-    f2222 = Q ? m.cod[:,i+1,j+1,k+1,l+1] : R ? m.cod[i+1,:,j+1,k+1,l+1] : S ? m.cod[i+1,j+1,:,k+1,l+1] : T ? m.cod[i+1,j+1,k+1,:,l+1] : m.cod[i+1,j+1,k+1,l+1,:]
+    f1111 = Q ? view(m.cod,:,i,j,k,l) : R ? view(m.cod,i,:,j,k,l) : S ? view(m.cod,i,j,:,k,l) : T ? view(m.cod,i,j,k,:,l) : view(m.cod,i,j,k,l,:)
+    f2111 = Q ? view(m.cod,:,i+1,j,k,l) : R ? view(m.cod,i+1,:,j,k,l) : S ? view(m.cod,i+1,j,:,k,l) : T ? view(m.cod,i+1,j,k,:,l) : view(m.cod,i+1,j,k,l,:)
+    f1211 = Q ? view(m.cod,:,i,j+1,k,l) : R ? view(m.cod,i,:,j+1,k,l) : S ? view(m.cod,i,j+1,:,k,l) : T ? view(m.cod,i,j+1,k,:,l) : view(m.cod,i,j+1,k,l,:)
+    f2211 = Q ? view(m.cod,:,i+1,j+1,k,l) : R ? view(m.cod,i+1,:,j+1,k,l) : S ? view(m.cod,i+1,j+1,:,k,l) : T ? view(m.cod,i+1,j+1,k,:,l) : view(m.cod,i+1,j+1,k,l,:)
+    f1121 = Q ? view(m.cod,:,i,j,k+1,l) : R ? view(m.cod,i,:,j,k+1,l) : S ? view(m.cod,i,j,:,k+1,l) : T ? view(m.cod,i,j,k+1,:,l) : view(m.cod,i,j,k+1,l,:)
+    f2121 = Q ? view(m.cod,:,i+1,j,k+1,l) : R ? view(m.cod,i+1,:,j,k+1,l) : S ? view(m.cod,i+1,j,:,k+1,l) : T ? view(m.cod,i+1,j,k+1,:,l) : view(m.cod,i+1,j,k+1,l,:)
+    f1221 = Q ? view(m.cod,:,i,j+1,k+1,l) : R ? view(m.cod,i,:,j+1,k+1,l) : S ? view(m.cod,i,j+1,:,k+1,l) : T ? view(m.cod,i,j+1,k+1,:,l) : view(m.cod,i,j+1,k+1,l,:)
+    f2221 = Q ? view(m.cod,:,i+1,j+1,k+1,l) : R ? view(m.cod,i+1,:,j+1,k+1,l) : S ? view(m.cod,i+1,j+1,:,k+1,l) : T ? view(m.cod,i+1,j+1,k+1,:,l) : view(m.cod,i+1,j+1,k+1,l,:)
+    f1112 = Q ? view(m.cod,:,i,j,k,l+1) : R ? view(m.cod,i,:,j,k,l+1) : S ? view(m.cod,i,j,:,k,l+1) : T ? view(m.cod,i,j,k,:,l+1) : view(m.cod,i,j,k,l+1,:)
+    f2112 = Q ? view(m.cod,:,i+1,j,k,l+1) : R ? view(m.cod,i+1,:,j,k,l+1) : S ? view(m.cod,i+1,j,:,k,l+1) : T ? view(m.cod,i+1,j,k,:,l+1) : view(m.cod,i+1,j,k,l+1,:)
+    f1212 = Q ? view(m.cod,:,i,j+1,k,l+1) : R ? view(m.cod,i,:,j+1,k,l+1) : S ? view(m.cod,i,j+1,:,k,l+1) : T ? view(m.cod,i,j+1,k,:,l+1) : view(m.cod,i,j+1,k,l+1,:)
+    f2212 = Q ? view(m.cod,:,i+1,j+1,k,l+1) : R ? view(m.cod,i+1,:,j+1,k,l+1) : S ? view(m.cod,i+1,j+1,:,k,l+1) : T ? view(m.cod,i+1,j+1,k,:,l+1) : view(m.cod,i+1,j+1,k,l+1,:)
+    f1122 = Q ? view(m.cod,:,i,j,k+1,l+1) : R ? view(m.cod,i,:,j,k+1,l+1) : S ? view(m.cod,i,j,:,k+1,l+1) : T ? view(m.cod,i,j,k+1,:,l+1) : view(m.cod,i,j,k+1,l+1,:)
+    f2122 = Q ? view(m.cod,:,i+1,j,k+1,l+1) : R ? view(m.cod,i+1,:,j,k+1,l+1) : S ? view(m.cod,i+1,j,:,k+1,l+1) : T ? view(m.cod,i+1,j,k+1,:,l+1) : view(m.cod,i+1,j,k+1,l+1,:)
+    f1222 = Q ? view(m.cod,:,i,j+1,k+1,l+1) : R ? view(m.cod,i,:,j+1,k+1,l+1) : S ? view(m.cod,i,j+1,:,k+1,l+1) : T ? view(m.cod,i,j+1,k+1,:,l+1) : view(m.cod,i,j+1,k+1,l+1,:)
+    f2222 = Q ? view(m.cod,:,i+1,j+1,k+1,l+1) : R ? view(m.cod,i+1,:,j+1,k+1,l+1) : S ? view(m.cod,i+1,j+1,:,k+1,l+1) : T ? view(m.cod,i+1,j+1,k+1,:,l+1) : view(m.cod,i+1,j+1,k+1,l+1,:)
     TensorField(p,bilinterp(t,s,u,v,w[i],w[i+1],x[j],x[j+1],y[k],y[k+1],z[l],z[l+1],f1111,f2111,f1211,f2211,f1121,f2121,f1221,f2221,f1112,f2112,f1212,f2212,f1122,f2122,f1222,f2222))
 end
 
@@ -260,7 +260,7 @@ leaf(m::TensorField{B,F,2,<:FiberProductBundle} where {B,F},i::Int) = TensorFiel
 function (m::TensorField{B,F,2,<:FiberProductBundle} where {B,F})(t::Real)
     k = 2; p = base(m).g.v[1]
     i,i0 = searchpoints(p,t)
-    TensorField(base(m).s,linterp(t,p[i],p[i+1],m.cod[:,i],m.cod[:,i+1]))
+    TensorField(base(m).s,linterp(t,p[i],p[i+1],view(m.cod,:,i),view(m.cod,:,i+1)))
 end
 
 #(m::TensorField)(t::TensorField) = TensorField(base(t),m.(fiber(t)))
@@ -584,6 +584,35 @@ function LinearAlgebra.Tridiagonal(x,::Type{SecondDifference{1}})
     Tridiagonal(push!(C,-dx2),CB,pushfirst!(B,-dx1))
 end
 
+struct LinearCache{L,G,T<:AbstractVector{L},F} <: DenseVector{L}
+    v::T
+    g::Vector{G}
+    f::F
+end
+
+LinearCache(v,f::Function) = LinearCache(v,f(v),f)
+Base.size(t::LinearCache) = size(points(t))
+Base.getindex(t::LinearCache,i::Integer) = points(t)[i]
+Base.pointer(t::LinearCache) = points(t)
+points(t::LinearCache) = t.v
+linearcache(t::FiberBundle) = linearcache(points(t))
+linearcache(t::ProductSpace) = linearcache.(split(t))
+linearcache(t::LinearCache) = t.g
+
+linearcache(t::FiberBundle,f) = linearcache(points(t),f)
+linearcache(t::ProductSpace,f) = linearcache.(split(t),f)
+linearcache(t::LinearCache{L,G,T,F1} where {L,G,T},f::F2) where {F1,F2} = F1==F2 ? t.g : linearcache(t.v,f)
+linearcache(t::AbstractVector,f) = f(t)
+
+haslinearcache(x) = false
+haslinearcache(x::LinearCache) = true
+haslinearcache(x::ProductSpace) = prod(haslinearcache.(split(x)))
+haslinearcache(x::FiberBundle) = hastlinearcache(points(x))
+haslinearcache(x,f) = false
+haslinearcache(x::LinearCache{L,G,T,F1} where {L,G,T},f::F2) where {F1,F2} = F1==F2 ? true : haslinearcache(x.v,f)
+haslinearcache(x::ProductSpace,f) = prod(haslinearcache.(split(x),f))
+haslinearcache(x::FiberBundle,f) = haslinearcache(points(x),f)
+
 centraldiffdiff(f,dt,l) = centraldiff(centraldiff(f,dt,l),dt,l)
 centraldiffdiff(f,dt) = centraldiffdiff(f,dt,size(f))
 centraldiff(f::AbstractVector,args...) = centraldiff_slow(f,args...)
@@ -604,11 +633,16 @@ imagunit(x::Type{Complex{T}}) where T = Complex(zero(T),one(T))
 imagunit(x::Type{<:Couple{V,B} where V}) where B = B
 
 derivative(f::TensorField,args...) = gradient(f,args...)
-function derivative(f::TensorField{B,F,2} where B) where F<:AbstractComplex
-    gf = gradient(f)
+function derivative(f::TensorField{B,F,2} where B,g=gradient) where F<:AbstractComplex
+    gf = g(f)
     i = imagunit(F)
     (getindex.(gf,1)+getindex.(gf,2)/i)/2
 end
+
+derivative_fast(f::TensorField,args...) = gradient_fast(f,args...)
+derivative_fast(f::TensorField{B,F,2} where B,g=gradient_fast) where F<:AbstractComplex = derivative(f,g)
+derivative_slow(f::TensorField,args...) = gradient_slow(f,args...)
+derivative_slow(f::TensorField{B,F,2} where B,g=gradient_slow) where F<:AbstractComplex = derivative(f,g)
 
 import Base: @nloops, @nref, @ncall
 
@@ -636,25 +670,38 @@ for fun ∈ (:_slow,:_fast,:_forw,:_back)
     cdg,cdp,cdf = Symbol(cd,:_calc),Symbol(cd,:_points),Symbol(cd,:_fiber) 
     @eval begin
         $cdf(f,args...) = $cdg(GridBundle(PointArray(0,fiber(f)),immersion(f)),args...)
-        $cdp(f,args...) = $cdg(GridBundle(PointArray(0,points(f)),immersion(f)),args...)
-        function $cdp(f::TensorField{B,F,Nf,<:RealSpace{Nf,P,<:InducedMetric} where P} where {B,F,Nf},n::Val{N},args...) where N
+        $cdp(f::TensorField,args...) = $cdp(base(f),args...)
+        $cdp(f::AbstractArray,args...) = $cdp(GridBundle(f),args...)
+        function $cdp(f::GridBundle{N},args...) where N
+            if haslinearcache(f,$cdp)
+                linearcache(f,$cdp)
+            else
+                isone(N) ? $cdg(f,args...) : $cd(f,args...)
+            end
+        end
+        function $cdp(f::GridBundle{Nf,<:Coordinate{P,<:InducedMetric} where P} where Nf,n::Val{N},args...) where N
+            pts = points(f).v[N]
+            isone(length(pts)) && (return 0pts)
+            $cd(pts,subtopology(immersion(f),n),args...)
+        end
+        #=function $cdp(f::TensorField{B,F,Nf,<:RealSpace{Nf,P,<:InducedMetric} where P} where {B,F,Nf},n::Val{N},args...) where N
             pts = points(f).v[N]
             isone(length(pts)) && (return 0f)
             $cd(pts,subtopology(immersion(f),n),args...)
-        end
+        end=#
         function $grad(f::IntervalMap,d::AbstractVector=$cdp(f))
             TensorField(base(f), $cdf(f,d))
         end
-        function $grad(f::TensorField{B,F,N,<:AbstractArray} where {B,F,N},d::AbstractArray=$cd(base(f)))
+        function $grad(f::TensorField{B,F,N,<:AbstractArray} where {B,F,N},d::AbstractArray=$cdp(f))
             TensorField(base(f), $cdf(f,d))
         end
         function $grad(f::IntervalMap,::Val{1},d::AbstractVector=$cdp(f))
             TensorField(base(f), $cdf(f,d))
         end
-        function $grad(f::TensorField{B,F,Nf,<:RealSpace{Nf,P,<:InducedMetric} where P} where {B,F,Nf},n::Val{N},d::AbstractArray=$cd(points(f).v[N])) where N
+        function $grad(f::TensorField{B,F,Nf,<:RealSpace{Nf,P,<:InducedMetric} where P} where {B,F,Nf},n::Val{N},d::AbstractArray=$cdp(f,n)) where N
             TensorField(base(f), $cdf(f,n,d))
         end
-        function $grad(f::TensorField{B,F,Nf,<:RealSpace} where {B,F,Nf},n::Val{N},d::AbstractArray=$cd(points(f).v[N])) where N
+        function $grad(f::TensorField{B,F,Nf,<:RealSpace} where {B,F,Nf},n::Val{N},d::AbstractArray=$cdp(f,n)) where N
             l = size(points(f))
             dg = sqrt.(getindex.(metricextensor(f),N+1,N+1))
             @threads for i ∈ l[1]; for j ∈ l[2]
@@ -769,6 +816,15 @@ for fun ∈ (:_slow,:_fast,:_forw,:_back)
         end
     end
 end
+
+FirstDifference{-1}(x::LinearCache{L,G,T,typeof(centraldiff_forw_points)} where {L,G,T}) = x
+FirstDifference{0}(x::LinearCache{L,G,T,typeof(centraldiff_back_points)} where {L,G,T}) = x
+
+haslinearcache(x::LinearCache{L,G,T,typeof(centraldiff_forw_points)} where {L,G,T},f::typeof(centraldiff_back_points)) = true
+haslinearcache(x::LinearCache{L,G,T,typeof(centraldiff_back_points)} where {L,G,T},f::typeof(centraldiff_forw_points)) = true
+
+linearcache(x::LinearCache{L,G,T,typeof(centraldiff_forw_points)} where {L,G,T},f::typeof(centraldiff_back_points)) = linearcache(x,centraldiff_forw_points)
+linearcache(x::LinearCache{L,G,T,typeof(centraldiff_back_points)} where {L,G,T},f::typeof(centraldiff_forw_points)) = linearcache(x,centraldiff_back_points)
 
 applymetric(f::Chain{V,G},g::DiagonalOperator{W,<:Multivector} where W) where {V,G} = Chain{V,G}(value(f)./sqrt.(value(value(g)(Val(G)))))
 applymetric(f::Chain{V,G},g::DiagonalOperator{W,<:Chain} where W) where {V,G} = Chain{V,G}(value(f)./sqrt.(value(value(g))))
@@ -1073,65 +1129,32 @@ for N ∈ list(2,5)
     end
 end
 
+
 # trapezoid # ⎎, ∇
 
-export RieszQuadrature, rieszweights, ChebyshevQuadrature, ClenshawCurtis
+export LinearCache, linearcache, haslinearcache, rieszweights, ChebyshevQuadrature, ClenshawCurtis
 export TrapezoidQuadrature, integral_trapz, integrate_trapz
 export integrate_haar, GaussLegendre, clenshawcurtis, gausslegendre
 export integrate_chebyshev, integrate_clenshawcurtis, integrate_gausslegendre
 export integral_chebyshev, integral_clenshawcurtis, integral_gausslegendre
 
-struct RieszQuadrature{L,G,T<:AbstractVector{L}} <: DenseVector{L}
-    v::T
-    g::Vector{G}
-end
-
-Base.size(t::RieszQuadrature) = size(points(t))
-Base.getindex(t::RieszQuadrature,i::Integer) = points(t)[i]
-points(t::RieszQuadrature) = t.v
-rieszweights(t::FiberBundle) = rieszweights(points(t))
-rieszweights(t::ProductSpace) = rieszweights.(split(t))
-rieszweights(t::RieszQuadrature) = t.g
 rieszweights(t::AbstractVector) = trapzweights(t)
+rieszweights(t) = linearcache(t)
 
-gausslegendre(t::AbstractVector) = rieszweights(GaussLegendre(t))
-gausslegendre(t::RieszQuadrature) = rieszweights(t)
-gausslegendre(t::FiberBundle) = gausslegendre(points(t))
-gausslegendre(t::ProductSpace) = gausslegendre.(split(t))
-#GaussLegendre(t::FiberBundle) = GaussLegendre(points(t))
-GaussLegendre(t::ProductSpace{V}) where V = ProductSpace{V}(GaussLegendre.(split(t)))
-GaussLegendre(t::RieszQuadrature) = t
+gausslegendre(t::AbstractVector) = linearcache(GaussLegendre(t))
 function GaussLegendre(N::Int)
     β = 0.5./sqrt.(1.0.-(2*(1:N-1)).^-2)
     T = spdiagm(1=>β,-1=>β)
     E,V = eigen(Matrix(T))
-    RieszQuadrature(E,2V[1,:].^2)
+    LinearCache(E,2V[1,:].^2,gausslegendre)
 end
 function GaussLegendre(x::AbstractVector)
     c = GaussLegendre(length(x))
     scale = (x[end]-x[1])/2
     E = (c.+1)*scale.+x[1]
-    RieszQuadrature(E,rieszweights(c)*scale)
+    LinearCache(E,rieszweights(c)*scale,gausslegendre)
 end
 
-ChebyshevQuadrature(t::ProductSpace{V}) where V = ProductSpace{V}(ChebyshevQuadrature.(split(t)))
-ChebyshevQuadrature(t::RieszQuadrature) = t
-ChebyshevQuadrature(t::AbstractVector) = RieszQuadrature(t,ChebyshevVector(t))
-ChebyshevVector(t::RieszQuadrature) = rieszweights(t)
-
-#ClenshawCurtis(t::FiberBundle) = ClenshawCurtis(points(t))
-ClenshawCurtis(t::ProductSpace{V}) where V = ProductSpace{V}(ClenshawCurtis.(split(t)))
-ClenshawCurtis(t::RieszQuadrature) = t
-ClenshawCurtis(t::AbstractVector) = RieszQuadrature(t,clenshawcurtis(t))
-clenshawcurtis(t::RieszQuadrature) = rieszweights(t)
-
-#TrapezoidQuadrature(t::FiberBundle) = TrapezoidQuadrature(points(t))
-TrapezoidQuadrature(t::ProductSpace{V}) where V = ProductSpace{V}(TrapezoidQuadrature.(split(t)))
-TrapezoidQuadrature(t::RieszQuadrature) = t
-TrapezoidQuadrature(t::AbstractVector) = RieszQuadrature(t,trapzweights(t))
-
-trapzweights(t::FiberBundle) = trapzweights(points(t))
-trapzweights(t::ProductSpace) = trapzweights.(split(t))
 trapzweights(t::AbstractRange) = trapzweights(length(t),step(t))
 function trapzweights(n::Int,h::Real)
     w = h*ones(n)
@@ -1144,6 +1167,25 @@ function trapzweights(f::AbstractVector)
     pushfirst!(d,0)
     d[1:end-1] += d[2:end]
     return d
+end
+
+for (Fun,fun) ∈ ((:(FirstDifference{-1}),:centraldiff_back_points),(:(FirstDifference{0}),:centraldiff_forw_points),(:(FirstDifference{1}),:centraldiff_fast_points),(:(FirstDifference{2}),:centraldiff_slow_points),
+        (:GaussLegendre,:gausslegendre),(:ChebyshevQuadrature,:ChebyshevVector),(:ClenshawCurtis,:clenshawcurtis),(:TrapezoidQuadrature,:trapzweights))
+    @eval begin
+        $Fun(t::PointArray{P,<:InducedMetric} where P) = PointArray($Fun(points(t)))
+        $Fun(t::GridBundle) = GridBundle($Fun(coordinates(t)),immersion(t))
+        $Fun(t::ProductSpace{V}) where V = ProductSpace{V}($Fun.(split(t)))
+        $Fun(t::LinearCache{L,G,T,typeof($fun)} where {L,G,T}) = t
+        function $Fun(t::LinearCache)
+            out = $Fun(points(t))
+            LinearCache(t,linearcache(out),$fun)
+        end
+    end
+    Fun≠:GaussLegendre && @eval $Fun(t::AbstractVector) = LinearCache(t,$fun)
+    Fun∉(:GaussLegendre,:ChebyshevQuadrature,:ClenshawCurtis) && @eval $Fun(t::TensorField) = TensorField($Fun(base(t)),fiber(t))
+end
+for fun ∈ (:gausslegendre,:ChebyshevVector,:clenshawcurtis,:trapzweights)
+    @eval $fun(t) = linearcache(t,$fun)
 end
 
 metricvolume(f) = principalnorm(base(f))
@@ -1238,7 +1280,7 @@ trapz(f::TensorField,j::Int) = trapz(f,Val(j))
     quote
         h,s = step(split(points(m))[J]),size(m)
         f = isinduced(m)&&!isextrinsic(m) ? fiber(m) : metricfiber(m,j)
-        TensorField(remove(base(f),j), $(gentrapz1(N,J)))
+        TensorField(remove(base(m),j), $(gentrapz1(N,J)))
     end
 end
 gentrapz1(n,j,h=:h,f=:f) = :($h*(($(select1(n,j,1,f))+$(select1(n,j,:(size(f)[$j]),f)))/2+$(select1(n,j,1,:(sum($(select1(n,j,:(2:$(:end)-1),f)),dims=$j))))))
@@ -1274,7 +1316,7 @@ end
 end
 @generated function trapz(m::TensorField{B,F,N} where {B,F},j::Val{J}) where {N,J}
     quote
-        D = diff(points(m).v[J])
+        D = diff(split(points(m))[J])
         c = isinduced(m)&&!isextrinsic(m) ? copy(fiber(m)) : metricfiber(m,j)
         f,s,d = similar(c),size(c),D/2
         $(gentrapz2(N,J,:c,:d))
@@ -1411,7 +1453,7 @@ function minmax(f)
     return (lo,hi)
 end
 
-export layercake
+export layercake, indefintegrate, indefintegrate2
 
 cakelayer(f,y) = integrate(y<0 ? -(f.≤y) : f.≥y)
 function layercake(f,n::Int=length(f))
@@ -1433,19 +1475,19 @@ Base.getindex(x::ArrayFunction,n::Int...) = getindex(x.v,n...)
 Base.size(x::ArrayFunction) = size(x.v)
 Base.length(x::ArrayFunction) = length(x.v)
 
-indefstep(F,h) = Fix1(Fix1(indefstep,F),h)
+indefstep(F,h) = Base.Fix1(Base.Fix1(indefstep,F),h)
 indefstep(F,h,i) = (h/2)*(F(i-1)+F(i))
 
-countindef(F,h) = Fix1(Fix1(countindef,F),h)
+countindef(F,h) = Base.Fix1(Base.Fix1(countindef,F),h)
 countindef(F,h,x) = (first(x)+1) => (last(x) + indefstep(F,h,first(x)+1))
 
-countindef2(F,h,n) = Fix1(Fix1(Fix1(countindef2,F),h),n)
+countindef2(F,h,n) = Base.Fix1(Base.Fix1(Base.Fix1(countindef2,F),h),n)
 function countindef2(F,h,n,x)
     k = first(x)+1
     k => (last(x) + indefstep(F,h,k) + indefstep(F,h,n+2-k))
 end
 
-function indefintegrate(f)
+function indefintegrate(f::TensorField{B,F,N,M,<:ArrayFunction} where {B,F,N,M})
     i = integrate(f)
     h,n = step(points(f)),length(f)
     cv = CountableVector(points(f))
@@ -1454,7 +1496,7 @@ function indefintegrate(f)
     Limit(1=>zero(typeof(i)),n=>i,n,supnorm(indefstep(F,h,n)),G)
 end
 
-function indefintegrate2(f)
+function indefintegrate2(f::TensorField{B,F,N,M,<:ArrayFunction} where {B,F,N,M})
     i = integrate(f)
     h,n = step(points(f)),length(f)
     cv = CountableVector(points(f))
