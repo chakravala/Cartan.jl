@@ -8,8 +8,7 @@
 [![Build status](https://ci.appveyor.com/api/projects/status/klhdg493nvs0oi7h?svg=true)](https://ci.appveyor.com/project/chakravala/cartan-jl)
 [![PDF 2021](https://img.shields.io/badge/PDF-2021-blue.svg)](https://www.dropbox.com/sh/tphh6anw0qwija4/AAACiaXig5djrLVAKLPFmGV-a/Geometric-Algebra?preview=differential-geometric-algebra-2021.pdf)
 [![PDF 2025](https://img.shields.io/badge/PDF-2025-blue.svg)](https://www.dropbox.com/sh/tphh6anw0qwija4/AAACiaXig5djrLVAKLPFmGV-a/Geometric-Algebra?preview=grassmann-cartan-2025.pdf)
-[![Hardcover 2025](https://img.shields.io/badge/Hardcover-2025-blue.svg)](https://www.lulu.com/shop/michael-reed/principal-differential-geometric-algebra/hardcover/product-kv6n8j8.html)
-[![Paperback 2025](https://img.shields.io/badge/Paperback-2025-blue.svg)](https://www.lulu.com/shop/michael-reed/principal-differential-geometric-algebra/paperback/product-yvk7zqr.html)
+[![Books Lulu](https://img.shields.io/badge/Books-Lulu-blue.svg)](https://www.lulu.com/spotlight/chakravala)
 
 *Cartan.jl* introduces a pioneering unified numerical framework for comprehensive differential geometric algebra, purpose-built for the formulation and solution of partial differential equations on manifolds with non-trivial topological structure and [Grassmann.jl](https://github.com/chakravala/Grassmann.jl) algebra.
 Written in Julia, [Cartan.jl](https://github.com/chakravala/Cartan.jl) unifies differential geometry, geometric algebra, and tensor calculus with support for fiber product topology; enabling directly executable generalized treatment of geometric PDEs over grids, meshes, and simplicial decompositions.
@@ -44,7 +43,10 @@ Initial topologies include `ProductSpace` types and in general the `ImmersedTopo
 Pages = ["fiber.md","videos.md","library.md","plot.md"]
 ```
 
-* Michael Reed, [Principal Differential Geometric Algebra: compute using Grassmann.jl, Cartan.jl](https://www.lulu.com/shop/michael-reed/principal-differential-geometric-algebra/hardcover/product-kv6n8j8.html) (Hardcover, 2025)
-* Michael Reed, [Principal Differential Geometric Algebra: compute using Grassmann.jl, Cartan.jl](https://www.lulu.com/shop/michael-reed/principal-differential-geometric-algebra/paperback/product-yvk7zqr.html) (Paperback, 2025)
+* Michael Reed, **Principal Differential Geometric Algebra**: compute using Grassmann.jl, Cartan.jl
+    * 2025: [Hardcover](https://www.lulu.com/shop/michael-reed/principal-differential-geometric-algebra/hardcover/product-kv6n8j8.html) ISBN 979-8-9943672-0-9, [Paperback](https://www.lulu.com/shop/michael-reed/principal-differential-geometric-algebra/paperback/product-yvk7zqr.html) ISBN 979-8-9943672-1-6 (545 pages)
+    * 2026: [Paperback](https://www.lulu.com/shop/michael-reed/principal-differential-geometric-algebra/paperback/product-e7gjkz2.html) ISBN 979-8-9943672-4-7 (646 pages)
+* Michael Reed, **Differential Geometric Algebra Elements**: compute using Grassmann.jl, Cartan.jl
+    * 2026: [Hardcover](https://www.lulu.com/shop/michael-reed/differential-geometric-algebra-elements/hardcover/product-je4wzzj.html) ISBN 979-8-9943672-2-3, [Paperback](https://www.lulu.com/shop/michael-reed/differential-geometric-algebra-elements/paperback/product-95rj2vz.html) ISBN 979-8-9943672-3-0 (420 pages)
 
 Please consider donating to show your thanks and appreciation to this project at [liberapay](https://liberapay.com/chakravala), [GitHub Sponsors](https://github.com/sponsors/chakravala), [Patreon](https://patreon.com/dreamscatter), [Lulu](https://lulu.com/spotlight/chakravala) or [contribute](https://github.com/chakravala/Grassmann.jl/graphs/contributors) (documentation, tests, examples) in the repositories.
